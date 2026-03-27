@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trip Feedback — Travel Buddy</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;600;700;800&family=Nunito:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sky: #87CEEB;
+    --accent: #FF6B35;
+    --deep: #1A3A5C;
+    --mint: #00C9A7;
+    --lavender: #7C5CBF;
+    --danger: #E84040;
+    --card-bg: rgba(255,255,255,0.94);
+    --shadow: 0 8px 40px rgba(26,58,92,0.15);
+    --radius: 24px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Nunito', sans-serif;
+    background: linear-gradient(180deg, #4FC3F7 0%, #87CEEB 35%, #b8e4f7 65%, #d4f1c0 100%);
+    min-height: 100vh;
+    overflow-x: hidden;
+    padding: 0 0 60px;
+  }
+
+  /* ─── ANIMATED SKY ─── */
+  .sky-bg {
+    position: fixed; inset: 0; z-index: 0;
+    background: linear-gradient(180deg, #4FC3F7 0%, #87CEEB 35%, #B3E5FC 65%, #C8F6C2 100%);
+    overflow: hidden;
+  }
+  .cloud-anim {
+    position: absolute; background: white; border-radius: 50px;
+    opacity: 0.8; animation: floatCloud linear infinite;
+  }
+  .cloud-anim::before, .cloud-anim::after {
+    content: ''; position: absolute; background: white; border-radius: 50%;
+  }
+  .cloud-anim::before { width: 60%; height: 120%; top: -40%; left: 15%; }
+  .cloud-anim::after  { width: 40%; height: 100%; top: -30%; left: 50%; }
+  @keyframes floatCloud {
+    from { transform: translateX(-200px); }
+    to   { transform: translateX(110vw); }
+  }
+
+  /* ─── HEADER ─── */
+  .fb-header {
+    position: relative; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 24px 32px 16px;
+    max-width: 680px; margin: 0 auto;
+  }
+  .fb-back-btn {
+    display: flex; align-items: center; gap: 8px;
+    background: white; border: none; cursor: pointer;
+    border-radius: 50px; padding: 10px 20px;
+    font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 0.95rem;
+    color: var(--deep); box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+    transition: all 0.2s;
+  }
+  .fb-back-btn:hover { transform: translateX(-3px); box-shadow: 0 6px 20px rgba(0,0,0,0.18); }
+
+  .fb-title-wrap { text-align: center; }
+  .fb-main-title {
+    font-family: 'Baloo 2', cursive; font-size: 1.9rem; font-weight: 800;
+    color: white; text-shadow: 0 3px 12px rgba(0,0,0,0.2); line-height: 1.1;
+  }
+  .fb-sub { font-size: 0.9rem; color: rgba(255,255,255,0.88); font-weight: 600; margin-top: 2px; }
+
+  /* ─── BALLOON MASCOT ─── */
+  .fb-balloon-wrap {
+    display: flex; justify-content: center; position: relative; z-index: 10;
+    margin-bottom: 8px;
+  }
+  .balloon-mini {
+    animation: balloonFloat 3.5s ease-in-out infinite;
+  }
+  @keyframes balloonFloat {
+    0%, 100% { transform: translateY(0) rotate(-1deg); }
+    50%       { transform: translateY(-14px) rotate(1deg); }
+  }
+  .speech-bub {
+    position: absolute; left: 50%; top: -10px;
+    transform: translateX(40px);
+    background: white; border-radius: 16px 16px 16px 4px;
+    padding: 10px 16px; font-size: 0.85rem; font-weight: 700;
+    color: var(--deep); white-space: nowrap;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+    animation: bubbleIn 0.5s cubic-bezier(0.34,1.56,0.64,1) 0.3s both;
+  }
+  @keyframes bubbleIn {
+    from { opacity: 0; transform: translateX(40px) scale(0.8); }
+    to   { opacity: 1; transform: translateX(40px) scale(1); }
+  }
+
+  /* ─── MAIN CARD ─── */
+  .fb-container {
+    position: relative; z-index: 10;
+    max-width: 640px; margin: 0 auto;
+    padding: 0 20px; display: flex; flex-direction: column; gap: 20px;
+  }
+
+  .fb-card {
+    background: var(--card-bg); backdrop-filter: blur(20px);
+    border-radius: var(--radius); padding: 28px;
+    box-shadow: var(--shadow); border: 1.5px solid rgba(255,255,255,0.85);
+    animation: cardIn 0.5s cubic-bezier(0.34,1.56,0.64,1) both;
+  }
+  .fb-card:nth-child(1) { animation-delay: 0.1s; }
+  .fb-card:nth-child(2) { animation-delay: 0.2s; }
+  .fb-card:nth-child(3) { animation-delay: 0.3s; }
+  .fb-card:nth-child(4) { animation-delay: 0.4s; }
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .section-label {
+    font-family: 'Baloo 2', cursive; font-size: 1.1rem; font-weight: 800;
+    color: var(--deep); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+  }
+
+  /* ─── OVERALL RATING STARS ─── */
+  .star-row {
+    display: flex; gap: 10px; justify-content: center; margin-bottom: 8px;
+  }
+  .star-btn {
+    background: none; border: none; cursor: pointer;
+    font-size: 2.6rem; transition: transform 0.15s, filter 0.15s;
+    filter: grayscale(1) opacity(0.4);
+    line-height: 1;
+  }
+  .star-btn:hover, .star-btn.lit {
+    filter: none; transform: scale(1.18);
+  }
+  .star-label {
+    text-align: center; font-size: 0.95rem; font-weight: 700;
+    color: var(--accent); min-height: 22px; transition: all 0.2s;
+  }
+
+  /* ─── CATEGORY RATINGS ─── */
+  .cat-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+  }
+  .cat-item {
+    background: #f9fafb; border-radius: 16px; padding: 14px 16px;
+    border: 2px solid #e5e7eb; transition: border-color 0.2s;
+  }
+  .cat-item:focus-within { border-color: var(--accent); }
+  .cat-name {
+    font-size: 0.82rem; font-weight: 800; color: #6b7280;
+    text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .cat-icons { display: flex; gap: 4px; }
+  .cat-icon-btn {
+    background: none; border: none; cursor: pointer;
+    font-size: 1.4rem; transition: transform 0.12s, filter 0.12s;
+    filter: grayscale(1) opacity(0.35); line-height: 1;
+  }
+  .cat-icon-btn:hover, .cat-icon-btn.lit {
+    filter: none; transform: scale(1.2);
+  }
+
+  /* ─── HIGHLIGHTS ─── */
+  .highlight-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .h-chip {
+    padding: 7px 15px; border-radius: 50px;
+    border: 2px solid #e5e7eb; background: #f9fafb;
+    font-family: 'Nunito', sans-serif; font-size: 0.88rem; font-weight: 700;
+    cursor: pointer; transition: all 0.2s; color: #6b7280;
+  }
+  .h-chip:hover { border-color: var(--accent); color: var(--accent); background: rgba(255,107,53,0.06); }
+  .h-chip.selected { border-color: var(--accent); background: linear-gradient(135deg, rgba(255,107,53,0.15), rgba(232,64,64,0.08)); color: var(--accent); }
+
+  .fb-textarea {
+    width: 100%; padding: 14px 18px; border-radius: 16px;
+    border: 2px solid #e5e7eb; font-family: 'Nunito', sans-serif;
+    font-size: 0.97rem; line-height: 1.65; resize: vertical;
+    min-height: 110px; outline: none; background: #f9fafb;
+    transition: border-color 0.2s, box-shadow 0.2s; color: #374151;
+  }
+  .fb-textarea:focus {
+    border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255,107,53,0.12);
+    background: white;
+  }
+  .fb-textarea::placeholder { color: #9ca3af; }
+  .char-count { text-align: right; font-size: 0.8rem; color: #9ca3af; margin-top: 5px; }
+
+  /* ─── MEMORIES / IMAGE UPLOAD ─── */
+  .upload-zone {
+    border: 2.5px dashed #d1d5db; border-radius: 18px;
+    padding: 28px 20px; text-align: center; cursor: pointer;
+    transition: all 0.25s; background: #f9fafb; position: relative;
+  }
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--lavender); background: rgba(124,92,191,0.05);
+    transform: scale(1.01);
+  }
+  .upload-zone input[type="file"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .upload-icon { font-size: 2.4rem; margin-bottom: 10px; display: block; }
+  .upload-text { font-weight: 700; color: var(--deep); font-size: 0.97rem; }
+  .upload-hint { font-size: 0.82rem; color: #9ca3af; margin-top: 4px; }
+
+  .image-preview-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px;
+  }
+  .preview-item {
+    aspect-ratio: 1; border-radius: 12px; overflow: hidden; position: relative;
+    animation: imgIn 0.3s cubic-bezier(0.34,1.56,0.64,1) both;
+    border: 2px solid rgba(124,92,191,0.25);
+  }
+  @keyframes imgIn {
+    from { opacity: 0; transform: scale(0.8); }
+    to   { opacity: 1; transform: scale(1); }
+  }
+  .preview-item img { width: 100%; height: 100%; object-fit: cover; }
+  .preview-remove {
+    position: absolute; top: 4px; right: 4px;
+    width: 22px; height: 22px; border-radius: 50%; border: none;
+    background: rgba(0,0,0,0.6); color: white; cursor: pointer;
+    font-size: 11px; display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s;
+  }
+  .preview-remove:hover { background: rgba(232,64,64,0.85); }
+  .preview-caption {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    background: rgba(0,0,0,0.45); padding: 4px 6px;
+    font-size: 9px; color: white; font-weight: 600; text-align: center;
+  }
+
+  /* ─── MOOD / EMOJI SELECTOR ─── */
+  .mood-row {
+    display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+  .mood-btn {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    background: #f9fafb; border: 2px solid #e5e7eb; border-radius: 14px;
+    padding: 10px 14px; cursor: pointer; font-family: 'Nunito', sans-serif;
+    transition: all 0.2s;
+  }
+  .mood-btn .mood-icon { font-size: 1.8rem; }
+  .mood-btn .mood-label { font-size: 0.75rem; font-weight: 700; color: #9ca3af; }
+  .mood-btn:hover { transform: translateY(-3px); }
+  .mood-btn.selected { border-color: var(--accent); background: rgba(255,107,53,0.08); }
+  .mood-btn.selected .mood-label { color: var(--accent); }
+
+  /* ─── SUBMIT BUTTON ─── */
+  .fb-submit-btn {
+    width: 100%; padding: 17px; border-radius: 18px; border: none; cursor: pointer;
+    font-family: 'Baloo 2', cursive; font-size: 1.15rem; font-weight: 800;
+    background: linear-gradient(135deg, #FF6B35 0%, #E84040 50%, #7C5CBF 100%);
+    background-size: 200%; animation: gradAnim 4s ease infinite;
+    color: white; box-shadow: 0 6px 24px rgba(232,64,64,0.4);
+    transition: transform 0.15s, box-shadow 0.15s; letter-spacing: 0.5px;
+  }
+  @keyframes gradAnim {
+    0%, 100% { background-position: 0% 50%; }
+    50%       { background-position: 100% 50%; }
+  }
+  .fb-submit-btn:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(232,64,64,0.5); }
+  .fb-submit-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+  /* ─── SUCCESS SCREEN ─── */
+  #successScreen {
+    display: none; position: fixed; inset: 0; z-index: 999;
+    background: linear-gradient(180deg, #4FC3F7 0%, #87CEEB 50%, #C8F6C2 100%);
+    flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 32px;
+  }
+  #successScreen.show { display: flex; }
+  .success-balloon { animation: balloonFloat 3s ease-in-out infinite; font-size: 5rem; margin-bottom: 20px; }
+  .success-title {
+    font-family: 'Baloo 2', cursive; font-size: 2.2rem; font-weight: 800;
+    color: white; text-shadow: 0 3px 12px rgba(0,0,0,0.2); margin-bottom: 12px;
+  }
+  .success-msg {
+    font-size: 1.05rem; color: rgba(255,255,255,0.92); font-weight: 600;
+    line-height: 1.7; max-width: 400px; margin-bottom: 32px;
+  }
+  .success-back-btn {
+    padding: 14px 36px; border-radius: 50px; border: none; cursor: pointer;
+    font-family: 'Baloo 2', cursive; font-size: 1.1rem; font-weight: 800;
+    background: white; color: var(--accent);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.18); transition: all 0.2s;
+  }
+  .success-back-btn:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+
+  /* ─── TOAST ─── */
+  .toast {
+    position: fixed; bottom: 30px; left: 50%;
+    transform: translateX(-50%) translateY(30px);
+    background: var(--deep); color: white; padding: 12px 24px;
+    border-radius: 14px; font-weight: 700; font-size: 0.92rem;
+    opacity: 0; pointer-events: none; transition: all 0.3s;
+    z-index: 9999; white-space: nowrap;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 500px) {
+    .fb-header { padding: 16px 16px 12px; }
+    .fb-container { padding: 0 12px; }
+    .cat-grid { grid-template-columns: 1fr; }
+    .speech-bub { display: none; }
+    .fb-main-title { font-size: 1.5rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated Sky -->
+<div class="sky-bg" id="skyBg"></div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Success Screen -->
+<div id="successScreen">
+  <div class="success-balloon">🎈</div>
+  <div class="success-title">Thanks for the love! 💛</div>
+  <div class="success-msg">
+    Your feedback means the world to us! We'll use your memories and thoughts to make Travel Buddy even better for your next adventure. ✈️🌍
+  </div>
+  <button class="success-back-btn" onclick="goBackToTravelBuddy()">← Back to Travel Buddy</button>
+</div>
+
+<!-- Header -->
+<div class="fb-header">
+  <button class="fb-back-btn" onclick="goBackToTravelBuddy()">
+    ← Back
+  </button>
+  <div class="fb-title-wrap">
+    <div class="fb-main-title">Trip Feedback</div>
+    <div class="fb-sub">Share your experience with us! 🌟</div>
+  </div>
+  <div style="width:90px"></div>
+</div>
+
+<!-- Balloon Mascot -->
+<div class="fb-balloon-wrap">
+  <svg class="balloon-mini" viewBox="0 0 200 240" xmlns="http://www.w3.org/2000/svg" style="width:80px;filter:drop-shadow(0 8px 20px rgba(0,0,0,0.15))">
+    <ellipse cx="100" cy="100" rx="85" ry="95" fill="#00C9A7"/>
+    <path d="M15,100 Q15,5 100,5 Q185,5 185,100" fill="#2196F3"/>
+    <path d="M100,5 Q130,8 155,30 Q175,55 185,100 Q130,70 100,5Z" fill="#FFD700"/>
+    <path d="M100,5 Q70,8 45,30 Q25,55 15,100 Q70,70 100,5Z" fill="#FFD700"/>
+    <path d="M100,5 Q115,60 100,195 Q85,60 100,5Z" fill="rgba(255,255,255,0.15)"/>
+    <ellipse cx="100" cy="115" rx="52" ry="48" fill="rgba(255,255,255,0.2)"/>
+    <circle cx="78" cy="108" r="12" fill="white"/>
+    <circle cx="81" cy="110" r="7" fill="#1A3A5C"/>
+    <circle cx="83" cy="107" r="3" fill="white"/>
+    <circle cx="122" cy="108" r="12" fill="white"/>
+    <circle cx="125" cy="110" r="7" fill="#1A3A5C"/>
+    <circle cx="127" cy="107" r="3" fill="white"/>
+    <ellipse cx="68" cy="128" rx="10" ry="7" fill="rgba(255,100,100,0.5)"/>
+    <ellipse cx="132" cy="128" rx="10" ry="7" fill="rgba(255,100,100,0.5)"/>
+    <path d="M78,133 Q100,152 122,133" stroke="#1A3A5C" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <ellipse cx="65" cy="55" rx="14" ry="22" fill="rgba(255,255,255,0.28)" transform="rotate(-20,65,55)"/>
+    <path d="M75,192 Q100,200 125,192 L115,215 Q100,220 85,215Z" fill="#00897B"/>
+    <line x1="82" y1="215" x2="72" y2="232" stroke="#8B5E3C" stroke-width="2.5"/>
+    <line x1="100" y1="218" x2="100" y2="235" stroke="#8B5E3C" stroke-width="2.5"/>
+    <line x1="118" y1="215" x2="128" y2="232" stroke="#8B5E3C" stroke-width="2.5"/>
+    <rect x="72" y="232" width="56" height="38" rx="6" fill="#A0522D" stroke="#5D3A1A" stroke-width="2.5"/>
+    <rect x="79" y="238" width="42" height="26" rx="4" fill="none" stroke="rgba(255,220,160,0.4)" stroke-width="1.5" stroke-dasharray="4,3"/>
+  </svg>
+  <div class="speech-bub">Tell me about your trip! 🗺️</div>
+</div>
+
+<!-- Main Content -->
+<div class="fb-container">
+
+  <!-- 1. OVERALL RATING -->
+  <div class="fb-card">
+    <div class="section-label">⭐ Overall Trip Rating</div>
+    <div class="star-row" id="starRow">
+      <button class="star-btn" data-val="1" onclick="setStars(1)">⭐</button>
+      <button class="star-btn" data-val="2" onclick="setStars(2)">⭐</button>
+      <button class="star-btn" data-val="3" onclick="setStars(3)">⭐</button>
+      <button class="star-btn" data-val="4" onclick="setStars(4)">⭐</button>
+      <button class="star-btn" data-val="5" onclick="setStars(5)">⭐</button>
+    </div>
+    <div class="star-label" id="starLabel">Tap to rate your experience</div>
+  </div>
+
+  <!-- 2. CATEGORY RATINGS -->
+  <div class="fb-card">
+    <div class="section-label">🎯 Rate Different Aspects</div>
+    <div class="cat-grid">
+      <div class="cat-item">
+        <div class="cat-name">🗺️ Navigation</div>
+        <div class="cat-icons" id="cat-nav">
+          <button class="cat-icon-btn" data-cat="nav" data-val="1" onclick="setCat('nav',1)">😞</button>
+          <button class="cat-icon-btn" data-cat="nav" data-val="2" onclick="setCat('nav',2)">😐</button>
+          <button class="cat-icon-btn" data-cat="nav" data-val="3" onclick="setCat('nav',3)">🙂</button>
+          <button class="cat-icon-btn" data-cat="nav" data-val="4" onclick="setCat('nav',4)">😄</button>
+          <button class="cat-icon-btn" data-cat="nav" data-val="5" onclick="setCat('nav',5)">🤩</button>
+        </div>
+      </div>
+      <div class="cat-item">
+        <div class="cat-name">🏨 Accommodation</div>
+        <div class="cat-icons" id="cat-stay">
+          <button class="cat-icon-btn" data-cat="stay" data-val="1" onclick="setCat('stay',1)">🏚️</button>
+          <button class="cat-icon-btn" data-cat="stay" data-val="2" onclick="setCat('stay',2)">🏠</button>
+          <button class="cat-icon-btn" data-cat="stay" data-val="3" onclick="setCat('stay',3)">🏡</button>
+          <button class="cat-icon-btn" data-cat="stay" data-val="4" onclick="setCat('stay',4)">🏨</button>
+          <button class="cat-icon-btn" data-cat="stay" data-val="5" onclick="setCat('stay',5)">🏰</button>
+        </div>
+      </div>
+      <div class="cat-item">
+        <div class="cat-name">🍽️ Food & Dining</div>
+        <div class="cat-icons" id="cat-food">
+          <button class="cat-icon-btn" data-cat="food" data-val="1" onclick="setCat('food',1)">🤢</button>
+          <button class="cat-icon-btn" data-cat="food" data-val="2" onclick="setCat('food',2)">😶</button>
+          <button class="cat-icon-btn" data-cat="food" data-val="3" onclick="setCat('food',3)">😋</button>
+          <button class="cat-icon-btn" data-cat="food" data-val="4" onclick="setCat('food',4)">🥰</button>
+          <button class="cat-icon-btn" data-cat="food" data-val="5" onclick="setCat('food',5)">🤤</button>
+        </div>
+      </div>
+      <div class="cat-item">
+        <div class="cat-name">🌍 Experience</div>
+        <div class="cat-icons" id="cat-exp">
+          <button class="cat-icon-btn" data-cat="exp" data-val="1" onclick="setCat('exp',1)">💀</button>
+          <button class="cat-icon-btn" data-cat="exp" data-val="2" onclick="setCat('exp',2)">😑</button>
+          <button class="cat-icon-btn" data-cat="exp" data-val="3" onclick="setCat('exp',3)">😊</button>
+          <button class="cat-icon-btn" data-cat="exp" data-val="4" onclick="setCat('exp',4)">🥳</button>
+          <button class="cat-icon-btn" data-cat="exp" data-val="5" onclick="setCat('exp',5)">🫶</button>
+        </div>
+      </div>
+      <div class="cat-item">
+        <div class="cat-name">💰 Value for Money</div>
+        <div class="cat-icons" id="cat-val">
+          <button class="cat-icon-btn" data-cat="val" data-val="1" onclick="setCat('val',1)">💸</button>
+          <button class="cat-icon-btn" data-cat="val" data-val="2" onclick="setCat('val',2)">😬</button>
+          <button class="cat-icon-btn" data-cat="val" data-val="3" onclick="setCat('val',3)">👍</button>
+          <button class="cat-icon-btn" data-cat="val" data-val="4" onclick="setCat('val',4)">💚</button>
+          <button class="cat-icon-btn" data-cat="val" data-val="5" onclick="setCat('val',5)">💎</button>
+        </div>
+      </div>
+      <div class="cat-item">
+        <div class="cat-name">🛡️ Safety</div>
+        <div class="cat-icons" id="cat-safe">
+          <button class="cat-icon-btn" data-cat="safe" data-val="1" onclick="setCat('safe',1)">🚨</button>
+          <button class="cat-icon-btn" data-cat="safe" data-val="2" onclick="setCat('safe',2)">😰</button>
+          <button class="cat-icon-btn" data-cat="safe" data-val="3" onclick="setCat('safe',3)">😌</button>
+          <button class="cat-icon-btn" data-cat="safe" data-val="4" onclick="setCat('safe',4)">🛡️</button>
+          <button class="cat-icon-btn" data-cat="safe" data-val="5" onclick="setCat('safe',5)">🦺</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. HOW DID IT FEEL -->
+  <div class="fb-card">
+    <div class="section-label">😊 How did the trip make you feel?</div>
+    <div class="mood-row">
+      <button class="mood-btn" data-mood="amazing" onclick="selectMood(this)">
+        <span class="mood-icon">🤩</span>
+        <span class="mood-label">Amazing</span>
+      </button>
+      <button class="mood-btn" data-mood="happy" onclick="selectMood(this)">
+        <span class="mood-icon">😄</span>
+        <span class="mood-label">Happy</span>
+      </button>
+      <button class="mood-btn" data-mood="relaxed" onclick="selectMood(this)">
+        <span class="mood-icon">😌</span>
+        <span class="mood-label">Relaxed</span>
+      </button>
+      <button class="mood-btn" data-mood="excited" onclick="selectMood(this)">
+        <span class="mood-icon">🥳</span>
+        <span class="mood-label">Excited</span>
+      </button>
+      <button class="mood-btn" data-mood="meh" onclick="selectMood(this)">
+        <span class="mood-icon">😐</span>
+        <span class="mood-label">Okay</span>
+      </button>
+      <button class="mood-btn" data-mood="tired" onclick="selectMood(this)">
+        <span class="mood-icon">😴</span>
+        <span class="mood-label">Tired</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 4. HIGHLIGHTS -->
+  <div class="fb-card">
+    <div class="section-label">✨ What were the highlights?</div>
+    <div class="highlight-chips">
+      <div class="h-chip" onclick="toggleChip(this)">🍜 Local Food</div>
+      <div class="h-chip" onclick="toggleChip(this)">🏛️ Historical Sites</div>
+      <div class="h-chip" onclick="toggleChip(this)">🌅 Sunsets</div>
+      <div class="h-chip" onclick="toggleChip(this)">🏖️ Beaches</div>
+      <div class="h-chip" onclick="toggleChip(this)">🧭 Exploration</div>
+      <div class="h-chip" onclick="toggleChip(this)">👥 Local People</div>
+      <div class="h-chip" onclick="toggleChip(this)">🛍️ Shopping</div>
+      <div class="h-chip" onclick="toggleChip(this)">🎶 Music & Culture</div>
+      <div class="h-chip" onclick="toggleChip(this)">🏔️ Nature & Hikes</div>
+      <div class="h-chip" onclick="toggleChip(this)">🎡 Activities</div>
+      <div class="h-chip" onclick="toggleChip(this)">🚂 Train Journey</div>
+      <div class="h-chip" onclick="toggleChip(this)">✈️ Flight Experience</div>
+    </div>
+
+    <div class="input-label" style="font-family:'Baloo 2',cursive;font-size:0.95rem;font-weight:700;color:var(--deep);margin-bottom:8px;margin-top:4px;">
+      Write your own highlights or story 📝
+    </div>
+    <textarea class="fb-textarea" id="feedbackText" placeholder="Tell us what made this trip special! What surprised you? What would you do differently? Any tips for other travellers?..." onkeyup="updateCharCount()"></textarea>
+    <div class="char-count"><span id="charCount">0</span> / 600 characters</div>
+  </div>
+
+  <!-- 5. MEMORIES — IMAGE UPLOAD -->
+  <div class="fb-card">
+    <div class="section-label">📸 Upload Your Memories</div>
+    <p style="font-size:0.88rem;color:#6b7280;margin-bottom:14px;line-height:1.6;">Share your favourite photos from the trip! They'll be saved as precious memories. 🌄</p>
+
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="imageUpload" accept="image/*" multiple onchange="handleImages(event)"/>
+      <span class="upload-icon">📷</span>
+      <div class="upload-text">Tap to upload photos</div>
+      <div class="upload-hint">JPG, PNG, WEBP · Multiple allowed</div>
+    </div>
+
+    <div class="image-preview-grid" id="imagePreviewGrid"></div>
+  </div>
+
+  <!-- 6. SUBMIT -->
+  <div class="fb-card" style="background:linear-gradient(135deg,rgba(255,107,53,0.08),rgba(124,92,191,0.06));border-color:rgba(255,107,53,0.2);">
+    <div style="text-align:center;margin-bottom:18px;">
+      <div style="font-family:'Baloo 2',cursive;font-size:1.15rem;font-weight:800;color:var(--deep);margin-bottom:6px;">Ready to share? 🚀</div>
+      <div style="font-size:0.88rem;color:#6b7280;line-height:1.6;">Your feedback helps us craft better itineraries for every traveller!</div>
+    </div>
+    <button class="fb-submit-btn" id="submitBtn" onclick="submitFeedback()">
+      🎈 Submit My Feedback!
+    </button>
+  </div>
+
+</div>
+
+<script>
+// ─── CLOUDS ──────────────────────────────────────────
+(function() {
+  const sky = document.getElementById('skyBg');
+  [
+    {w:180,h:55,top:6,dur:38,delay:0},
+    {w:120,h:40,top:16,dur:52,delay:-15},
+    {w:220,h:65,top:3,dur:44,delay:-28},
+    {w:90, h:30,top:26,dur:60,delay:-8},
+    {w:150,h:48,top:11,dur:35,delay:-40},
+  ].forEach(c => {
+    const el = document.createElement('div');
+    el.className = 'cloud-anim';
+    el.style.cssText = `width:${c.w}px;height:${c.h}px;top:${c.top}%;animation-duration:${c.dur}s;animation-delay:${c.delay}s;`;
+    sky.appendChild(el);
+  });
+})();
+
+// ─── TOAST ───────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ─── OVERALL STARS ───────────────────────────────────
+let overallRating = 0;
+const starLabels = ['', 'Needs Improvement 😟', 'Could Be Better 😐', 'Pretty Good! 🙂', 'Loved It! 😄', 'Absolutely Amazing! 🤩'];
+function setStars(val) {
+  overallRating = val;
+  document.querySelectorAll('.star-btn').forEach((btn, i) => {
+    btn.classList.toggle('lit', i < val);
+  });
+  document.getElementById('starLabel').textContent = starLabels[val] || '';
+}
+
+// ─── CATEGORY RATINGS ────────────────────────────────
+const catRatings = {};
+function setCat(cat, val) {
+  catRatings[cat] = val;
+  document.querySelectorAll(`#cat-${cat} .cat-icon-btn`).forEach((btn, i) => {
+    btn.classList.toggle('lit', i < val);
+  });
+}
+
+// ─── MOOD ────────────────────────────────────────────
+let selectedMood = '';
+function selectMood(el) {
+  document.querySelectorAll('.mood-btn').forEach(b => b.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedMood = el.dataset.mood;
+}
+
+// ─── HIGHLIGHT CHIPS ─────────────────────────────────
+function toggleChip(el) {
+  el.classList.toggle('selected');
+}
+
+// ─── CHAR COUNT ──────────────────────────────────────
+function updateCharCount() {
+  const val = document.getElementById('feedbackText').value.length;
+  document.getElementById('charCount').textContent = val;
+  if (val > 600) {
+    document.getElementById('feedbackText').value = document.getElementById('feedbackText').value.slice(0, 600);
+    document.getElementById('charCount').textContent = 600;
+  }
+}
+
+// ─── IMAGE UPLOAD ────────────────────────────────────
+let uploadedImages = [];
+function handleImages(e) {
+  const files = Array.from(e.target.files);
+  if (uploadedImages.length + files.length > 9) {
+    showToast('Max 9 photos allowed! 📷');
+    return;
+  }
+  files.forEach(file => {
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      uploadedImages.push({ src: ev.target.result, name: file.name });
+      renderPreviews();
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderPreviews() {
+  const grid = document.getElementById('imagePreviewGrid');
+  grid.innerHTML = uploadedImages.map((img, i) => `
+    <div class="preview-item">
+      <img src="${img.src}" alt="Memory ${i+1}" />
+      <button class="preview-remove" onclick="removeImage(${i})">✕</button>
+      <div class="preview-caption">📸 Memory ${i+1}</div>
+    </div>
+  `).join('');
+}
+
+function removeImage(idx) {
+  uploadedImages.splice(idx, 1);
+  renderPreviews();
+  showToast('Photo removed');
+}
+
+// Drag & drop
+const uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+  if (files.length) {
+    const dt = new DataTransfer();
+    files.forEach(f => dt.items.add(f));
+    document.getElementById('imageUpload').files = dt.files;
+    handleImages({ target: { files: dt.files } });
+  }
+});
+
+// ─── SUBMIT ──────────────────────────────────────────
+function submitFeedback() {
+  const text = document.getElementById('feedbackText').value.trim();
+  const highlights = Array.from(document.querySelectorAll('.h-chip.selected')).map(c => c.textContent.trim());
+
+  if (!overallRating) {
+    showToast('⭐ Please give an overall rating!');
+    document.getElementById('starRow').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Submitting...';
+
+  // Simulate submission
+  setTimeout(() => {
+    document.getElementById('successScreen').classList.add('show');
+    document.body.style.overflow = 'hidden';
+  }, 1200);
+}
+
+// ─── BACK NAVIGATION ─────────────────────────────────
+function goBackToTravelBuddy() {
+  // Go back to travel_buddy.html (same folder)
+  window.location.href = 'travel_buddy.html';
+}
+
+// Allow pressing Enter on text area with Ctrl+Enter to submit
+document.getElementById('feedbackText').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' && e.ctrlKey) submitFeedback();
+});
+</script>
+</body>
+</html>

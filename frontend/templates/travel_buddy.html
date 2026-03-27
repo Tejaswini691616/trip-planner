@@ -1,0 +1,2454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RouteMaster — Smart Navigation</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Outfit:wght@300;400;500;600;700;900&display=swap" rel="stylesheet"/>
+
+<style>
+:root {
+  --bg: #0a0e1a;
+  --surface: #111827;
+  --surface2: #1a2235;
+  --border: #1e2d45;
+  --accent: #00d4ff;
+  --accent2: #7c3aed;
+  --accent3: #10b981;
+  --danger: #ef4444;
+  --warn: #f59e0b;
+  --text: #e2e8f0;
+  --muted: #64748b;
+  --card: rgba(17,24,39,0.92);
+  --glow: 0 0 20px rgba(0,212,255,0.3);
+  --radius: 12px;
+  --font: 'Outfit', sans-serif;
+  --mono: 'Space Mono', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── TOPBAR ── */
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  z-index: 1000;
+  flex-shrink: 0;
+}
+
+#logo {
+  font-family: var(--mono);
+  font-size: 1.1rem;
+  color: var(--accent);
+  white-space: nowrap;
+  letter-spacing: -1px;
+}
+#logo span { color: var(--accent2); }
+
+.search-row {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  align-items: center;
+}
+
+.search-box {
+  position: relative;
+  flex: 1;
+}
+.search-box i {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 13px;
+  z-index: 1;
+  pointer-events: none;
+}
+.search-box input {
+  width: 100%;
+  padding: 9px 12px 9px 34px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.search-box input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(0,212,255,0.15);
+}
+.search-box input::placeholder { color: var(--muted); }
+
+.autocomplete-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0; right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  z-index: 9999;
+  max-height: 220px;
+  overflow-y: auto;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  display: none;
+}
+.autocomplete-list.open { display: block; }
+.autocomplete-item {
+  padding: 9px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  transition: background 0.15s;
+}
+.autocomplete-item:last-child { border-bottom: none; }
+.autocomplete-item:hover { background: var(--surface2); }
+.autocomplete-item i { color: var(--accent); font-size: 11px; width: 14px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.btn-accent { background: var(--accent); color: #0a0e1a; }
+.btn-accent:hover { background: #22ddff; box-shadow: var(--glow); }
+.btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+.btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+.btn-voice { background: var(--surface2); border: 1px solid var(--border); color: var(--muted); padding: 9px 12px; }
+.btn-voice.listening { border-color: var(--danger); color: var(--danger); animation: pulse-ring 1s infinite; }
+
+@keyframes pulse-ring {
+  0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.4); }
+  50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); }
+}
+
+/* ── LAYOUT ── */
+#app { display: flex; flex: 1; overflow: hidden; }
+
+/* ── SIDEBAR ── */
+#sidebar {
+  width: 340px;
+  min-width: 300px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 500;
+  transition: width 0.3s;
+}
+#sidebar.collapsed { width: 0; min-width: 0; overflow: hidden; }
+
+#sidebar-inner {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#sidebar-inner::-webkit-scrollbar { width: 4px; }
+#sidebar-inner::-webkit-scrollbar-track { background: transparent; }
+#sidebar-inner::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+.card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+.card-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--accent);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#route-summary { display: none; }
+.summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.summary-stat {
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 10px;
+  text-align: center;
+  border: 1px solid var(--border);
+}
+.summary-stat .val { font-family: var(--mono); font-size: 1.3rem; font-weight: 700; color: var(--accent); }
+.summary-stat .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* Vehicle Selector */
+.vehicle-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.vehicle-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 10px 6px; background: var(--bg); border: 1.5px solid var(--border);
+  border-radius: 8px; cursor: pointer; transition: all 0.2s;
+  color: var(--muted); font-size: 11px; font-family: var(--font); font-weight: 600;
+}
+.vehicle-btn i { font-size: 18px; }
+.vehicle-btn:hover, .vehicle-btn.active {
+  border-color: var(--accent); color: var(--accent); background: rgba(0,212,255,0.07);
+}
+
+/* ══ REAL-TIME CROWD PREDICTION DASHBOARD ══ */
+#crowd-dashboard {
+  display: none;
+  animation: slideIn 0.4s ease;
+}
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Live Badge */
+.crowd-live-badge {
+  display: flex; align-items: center; gap: 6px;
+  margin-bottom: 12px; padding: 6px 10px;
+  background: rgba(239,68,68,0.1);
+  border: 1px solid rgba(239,68,68,0.3);
+  border-radius: 20px; width: fit-content;
+  font-size: 11px; font-weight: 700; color: var(--danger);
+}
+.live-pulse {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--danger); animation: livePulse 1.2s ease infinite;
+}
+@keyframes livePulse {
+  0%,100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.4); opacity: 0.6; }
+}
+
+/* Big crowd number — centrepiece */
+.crowd-hero {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.crowd-hero-left { }
+.crowd-hero-level {
+  font-family: var(--mono);
+  font-size: 2.4rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.crowd-hero-label { font-size: 10px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 1px; }
+.crowd-hero-right { text-align: right; }
+.crowd-status-pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.pill-low { background: rgba(16,185,129,0.15); color: var(--accent3); border: 1px solid rgba(16,185,129,0.3); }
+.pill-med { background: rgba(245,158,11,0.15); color: var(--warn); border: 1px solid rgba(245,158,11,0.3); }
+.pill-high { background: rgba(239,68,68,0.15); color: var(--danger); border: 1px solid rgba(239,68,68,0.3); }
+.crowd-speed { font-size: 11px; color: var(--muted); }
+
+/* Spark mini-stats row */
+.crowd-mini-row {
+  display: grid; grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px; margin-bottom: 12px;
+}
+.crowd-mini {
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 6px; text-align: center;
+}
+.crowd-mini .m-val { font-family: var(--mono); font-size: 13px; font-weight: 700; }
+.crowd-mini .m-lbl { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.7px; margin-top: 2px; }
+
+/* Timeline bar chart */
+.crowd-timeline-label {
+  font-size: 10px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.crowd-bar-wrap { display: flex; flex-direction: column; gap: 4px; }
+.crowd-hour {
+  display: flex; align-items: center; gap: 8px; font-size: 12px;
+  padding: 3px 0; transition: opacity 0.3s;
+}
+.crowd-hour.current-hour {
+  background: rgba(0,212,255,0.06);
+  border-radius: 6px; padding: 3px 6px; margin: 0 -6px;
+}
+.crowd-hour .hour-lbl { width: 38px; color: var(--muted); font-family: var(--mono); font-size: 9px; }
+.crowd-track { flex: 1; background: var(--bg); border-radius: 4px; height: 8px; overflow: hidden; border: 1px solid var(--border); }
+.crowd-fill { height: 100%; border-radius: 4px; transition: width 1.2s cubic-bezier(0.34,1.56,0.64,1); }
+.crowd-low  { background: linear-gradient(90deg,#10b981,#34d399); }
+.crowd-med  { background: linear-gradient(90deg,#f59e0b,#fbbf24); }
+.crowd-high { background: linear-gradient(90deg,#ef4444,#f87171); }
+.crowd-count { width: 28px; text-align: right; font-size: 9px; color: var(--muted); font-family: var(--mono); }
+.now-marker { font-size: 9px; color: var(--accent); font-weight: 700; width: 22px; }
+
+/* Insight box */
+.crowd-insight {
+  margin-top: 10px; padding: 9px 11px;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 8px; font-size: 11px; color: var(--muted); line-height: 1.6;
+}
+.crowd-insight strong { color: var(--accent); }
+
+/* Best time countdown */
+.crowd-best-strip {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 8px; padding: 7px 10px;
+  background: rgba(16,185,129,0.07);
+  border: 1px solid rgba(16,185,129,0.2);
+  border-radius: 8px;
+}
+.crowd-best-strip .bs-label { font-size: 10px; color: var(--muted); }
+.crowd-best-strip .bs-time { font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--accent3); }
+
+/* Nearby Places */
+.places-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.place-tag {
+  padding: 4px 10px; border-radius: 20px; border: 1px solid var(--border);
+  font-size: 11px; cursor: pointer; color: var(--muted); background: var(--bg); transition: all 0.2s;
+}
+.place-tag.active { border-color: var(--accent); color: var(--accent); background: rgba(0,212,255,0.08); }
+
+.place-item {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+  margin-bottom: 6px; cursor: pointer; transition: all 0.2s;
+}
+.place-item:hover { border-color: var(--accent); }
+.place-icon {
+  width: 34px; height: 34px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;
+}
+.place-info { flex: 1; min-width: 0; }
+.place-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.place-dist { font-size: 11px; color: var(--muted); margin-top: 1px; }
+.place-badge {
+  font-size: 10px; padding: 2px 7px; border-radius: 10px;
+  background: var(--surface); color: var(--accent3); border: 1px solid rgba(16,185,129,0.3); white-space: nowrap;
+}
+
+/* ══ LEGEND (static display in sidebar) ══ */
+.legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.legend-item { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 2px solid rgba(255,255,255,0.2); }
+
+/* ── MAP ── */
+#map-wrap { flex: 1; position: relative; overflow: hidden; }
+#map { width: 100%; height: 100%; }
+
+#map-controls {
+  position: absolute; top: 12px; right: 12px;
+  display: flex; flex-direction: column; gap: 8px; z-index: 900;
+}
+.map-ctrl-btn {
+  width: 38px; height: 38px; border-radius: 8px;
+  background: var(--card); border: 1px solid var(--border);
+  color: var(--text); display: flex; align-items: center; justify-content: center;
+  cursor: pointer; backdrop-filter: blur(8px); transition: all 0.2s; font-size: 14px;
+}
+.map-ctrl-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+#sidebar-toggle {
+  position: absolute; top: 12px; left: 12px; z-index: 900;
+  width: 38px; height: 38px; border-radius: 8px;
+  background: var(--card); border: 1px solid var(--border);
+  color: var(--text); display: flex; align-items: center; justify-content: center;
+  cursor: pointer; backdrop-filter: blur(8px); font-size: 15px; transition: all 0.2s;
+}
+#sidebar-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+#status-bar {
+  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+  background: var(--card); backdrop-filter: blur(12px);
+  border: 1px solid var(--border); border-radius: 30px;
+  padding: 8px 20px; font-size: 13px; color: var(--muted); z-index: 900;
+  display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.4); transition: all 0.3s;
+}
+#status-bar.active { border-color: var(--accent); color: var(--accent); }
+#status-bar .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+#status-bar.active .dot { background: var(--accent); animation: blink 1s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* ══ LEAFLET POPUP THEMING ══ */
+.leaflet-popup-content-wrapper {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  color: var(--text) !important;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.6) !important;
+  min-width: 200px !important;
+}
+.leaflet-popup-tip { background: var(--surface) !important; }
+.leaflet-popup-content { margin: 12px 16px !important; font-family: var(--font) !important; }
+.leaflet-popup-close-button { color: var(--muted) !important; font-size: 18px !important; top: 8px !important; right: 10px !important; }
+.leaflet-popup-close-button:hover { color: var(--text) !important; }
+
+/* ══ RICH PLACE POPUP ══ */
+.popup-header {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+  padding-bottom: 10px; border-bottom: 1px solid var(--border);
+}
+.popup-emoji {
+  width: 42px; height: 42px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0;
+}
+.popup-title { font-weight: 700; font-size: 14px; line-height: 1.3; }
+.popup-type { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-top: 1px; }
+.popup-detail { font-size: 12px; color: #94a3b8; line-height: 1.7; }
+.popup-detail .detail-row { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.popup-actions {
+  display: flex; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+}
+.popup-btn {
+  flex: 1; padding: 6px 10px; border-radius: 6px; border: none;
+  cursor: pointer; font-family: var(--font); font-size: 11px; font-weight: 600;
+  transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 4px;
+}
+.popup-btn-primary { background: var(--accent); color: #0a0e1a; }
+.popup-btn-primary:hover { background: #22ddff; }
+.popup-btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+.popup-btn-secondary:hover { border-color: var(--danger); color: var(--danger); }
+.popup-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-top: 4px; padding: 3px 8px; border-radius: 10px;
+  font-size: 10px; font-weight: 600;
+}
+.badge-open { background: rgba(16,185,129,0.15); color: var(--accent3); border: 1px solid rgba(16,185,129,0.3); }
+.badge-closed { background: rgba(239,68,68,0.15); color: var(--danger); border: 1px solid rgba(239,68,68,0.3); }
+
+/* Crowd level chip inside popup */
+.popup-crowd {
+  display: flex; align-items: center; gap: 6px; margin-top: 6px;
+  padding: 5px 8px; border-radius: 8px;
+  background: var(--bg); border: 1px solid var(--border);
+  font-size: 11px;
+}
+.popup-crowd .crowd-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* Vehicle Suggestion Popup on map */
+#vehicle-suggestion-overlay {
+  display: none;
+  position: absolute; top: 60px; right: 60px; z-index: 900;
+  background: var(--card); backdrop-filter: blur(12px);
+  border: 1.5px solid var(--accent); border-radius: 14px;
+  padding: 14px 18px; min-width: 160px; text-align: center;
+  box-shadow: 0 8px 32px rgba(0,212,255,0.2);
+  animation: popIn 0.3s cubic-bezier(0.34,1.56,0.64,1);
+}
+@keyframes popIn {
+  from { opacity:0; transform:scale(0.8) translateY(10px); }
+  to   { opacity:1; transform:scale(1) translateY(0); }
+}
+#vehicle-suggestion-overlay.show { display: block; }
+.vs-icon-big { font-size: 36px; display: block; margin-bottom: 4px; }
+.vs-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin-bottom: 4px; }
+.vs-vehicle-name { font-size: 16px; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+.vs-reason { font-size: 10px; color: var(--muted); line-height: 1.5; }
+.vs-close { position: absolute; top: 6px; right: 8px; background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; }
+.vs-close:hover { color: var(--text); }
+
+/* 360 Modal */
+#modal-360 {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.85); z-index: 9999;
+  align-items: center; justify-content: center; backdrop-filter: blur(4px);
+}
+#modal-360.open { display: flex; }
+#modal-inner {
+  width: min(860px,95vw); height: min(560px,90vh);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 16px; overflow: hidden; display: flex; flex-direction: column;
+}
+#modal-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+}
+#modal-header h3 { font-size: 15px; font-weight: 700; }
+#modal-iframe { flex: 1; border: none; width: 100%; }
+
+/* ══ ROUTE LEGEND ICONS ON MAP ══ */
+/* Mini floating icon badge on map — shown as "floating bubble" on route */
+.route-legend-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 16px;
+  cursor: pointer;
+  border: 2.5px solid rgba(255,255,255,0.25);
+  box-shadow: 0 3px 14px rgba(0,0,0,0.55);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  position: relative;
+}
+.route-legend-icon:hover {
+  transform: scale(1.18);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.7);
+}
+
+/* Compact popup — shown when clicking a route legend icon */
+.legend-popup-wrap {
+  min-width: 230px;
+  max-width: 260px;
+}
+.legend-popup-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 9px;
+  margin-bottom: 9px;
+  border-bottom: 1px solid var(--border);
+}
+.legend-popup-emoji {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  flex-shrink: 0;
+}
+.legend-popup-title { font-weight: 700; font-size: 14px; line-height: 1.25; }
+.legend-popup-type { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-top: 2px; }
+.legend-popup-detail { font-size: 12px; color: #94a3b8; line-height: 1.75; }
+.legend-popup-detail .lp-row { display: flex; align-items: center; gap: 6px; margin-bottom: 1px; }
+.legend-popup-crowd {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 7px; padding: 5px 8px; border-radius: 8px;
+  background: var(--bg); border: 1px solid var(--border); font-size: 11px;
+}
+.legend-popup-crowd .c-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.legend-popup-actions {
+  display: flex; gap: 6px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--border);
+}
+
+/* Toast */
+#toast {
+  position: fixed; bottom: 70px; left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 30px; padding: 10px 20px; font-size: 13px;
+  z-index: 9999; pointer-events: none; opacity: 0; transition: all 0.3s; white-space: nowrap;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+#loader {
+  position: fixed; inset: 0; background: rgba(10,14,26,0.8);
+  z-index: 9998; display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(4px); display: none;
+}
+.spinner {
+  width: 42px; height: 42px; border: 3px solid var(--border);
+  border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Cluster */
+.marker-cluster-small,.marker-cluster-medium,.marker-cluster-large {
+  background-color: rgba(0,212,255,0.2)!important;
+}
+.marker-cluster-small div,.marker-cluster-medium div,.marker-cluster-large div {
+  background-color: rgba(0,212,255,0.7)!important;color:#0a0e1a!important;font-weight:700!important;
+}
+
+::-webkit-scrollbar { width:5px; height:5px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border);border-radius:4px; }
+
+@media (max-width:700px) {
+  #sidebar { width:100%;position:absolute;top:0;bottom:0;left:0;z-index:600;transform:translateX(-100%);transition:transform 0.3s; }
+  #sidebar.mobile-open { transform:translateX(0); }
+  .search-row { flex-wrap:wrap; }
+  #logo { display:none; }
+}
+
+/* ══ PROFILE ICON ══ */
+#profile-icon {
+  position: fixed; bottom: 20px; left: 20px;
+  width: 54px; height: 54px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent2), #a855f7);
+  color: #fff; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 20px; z-index: 9999;
+  box-shadow: 0 4px 20px rgba(124,58,237,0.5); transition: all 0.2s;
+}
+#profile-icon:hover { transform:scale(1.1); box-shadow:0 6px 28px rgba(124,58,237,0.7); }
+
+/* ══ PROFILE MODAL ══ */
+#profile-modal {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.8); z-index: 10000;
+  align-items: center; justify-content: center; backdrop-filter: blur(6px);
+}
+#profile-modal.open { display: flex; }
+#profile-modal-inner {
+  width: min(520px,95vw); height: min(680px,94vh);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 20px; overflow: hidden; display: flex; flex-direction: column;
+  box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+}
+
+.profile-tabs {
+  display: flex; background: var(--surface2); border-bottom: 1px solid var(--border);
+}
+.profile-tab {
+  flex: 1; padding: 12px 8px; text-align: center; cursor: pointer;
+  font-size: 12px; font-weight: 600; color: var(--muted);
+  transition: all 0.2s; border-bottom: 2px solid transparent;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.profile-tab i { font-size: 16px; }
+.profile-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.profile-tab:hover:not(.active) { color: var(--text); }
+
+.tab-panel { display: none; padding: 16px; flex: 1; overflow-y: auto; }
+.tab-panel.active { display: block; }
+
+#profile-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px; border-bottom: 1px solid var(--border);
+  background: linear-gradient(135deg,rgba(124,58,237,0.15),rgba(0,212,255,0.08));
+}
+#profile-header h3 { font-size: 16px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px; }
+
+.profile-avatar {
+  width: 56px; height: 56px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent2), var(--accent));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 24px; margin: 0 auto 12px; border: 3px solid rgba(124,58,237,0.4);
+}
+.profile-name-input {
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); font-family: var(--font); font-size: 16px; font-weight: 600;
+  padding: 6px 12px; text-align: center; outline: none; width: 100%; max-width: 220px;
+}
+.profile-name-input:focus { border-color: var(--accent); }
+
+.profile-stats {
+  display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 16px;
+}
+.profile-stat-box {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px 8px; text-align: center;
+}
+.profile-stat-box .stat-num { font-family: var(--mono); font-size: 1.3rem; font-weight: 700; color: var(--accent); }
+.profile-stat-box .stat-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+/* ══ BUCKET LIST (editable) ══ */
+.bucket-add-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.bucket-add-row input {
+  flex: 1; padding: 8px 12px; background: var(--surface2);
+  border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); font-family: var(--font); font-size: 13px; outline: none;
+}
+.bucket-add-row input:focus { border-color: var(--accent2); }
+
+.bucket-section-title {
+  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 1px; color: var(--muted); margin: 12px 0 6px; display: flex; align-items: center; gap: 6px;
+}
+
+.bucket-item {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  margin-bottom: 6px; transition: all 0.2s; position: relative; overflow: hidden;
+}
+.bucket-item::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--accent2); border-radius: 0 0 0 0;
+}
+.bucket-item:hover { border-color: rgba(124,58,237,0.4); }
+.bucket-item.done { opacity: 0.6; }
+.bucket-item.done::before { background: var(--accent3); }
+.bucket-item input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent2); flex-shrink: 0; cursor: pointer; }
+.bucket-text { flex: 1; font-size: 13px; }
+.bucket-text.line-through { text-decoration: line-through; }
+.bucket-emoji { font-size: 16px; flex-shrink: 0; }
+.bucket-priority {
+  font-size: 9px; padding: 2px 6px; border-radius: 8px; font-weight: 700; cursor: pointer;
+}
+.pri-high { background: rgba(239,68,68,0.15); color: var(--danger); border: 1px solid rgba(239,68,68,0.3); }
+.pri-med  { background: rgba(245,158,11,0.15); color: var(--warn); border: 1px solid rgba(245,158,11,0.3); }
+.pri-low  { background: rgba(16,185,129,0.15); color: var(--accent3); border: 1px solid rgba(16,185,129,0.3); }
+
+.delete-btn {
+  background: transparent; color: var(--muted); border: none; border-radius: 4px;
+  padding: 4px 6px; font-size: 14px; cursor: pointer; transition: all 0.2s; flex-shrink: 0;
+}
+.delete-btn:hover { color: var(--danger); }
+
+.bucket-progress {
+  margin-bottom: 12px; padding: 10px 12px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+}
+.bp-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.bp-bar { height: 6px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.bp-fill { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); border-radius: 4px; transition: width 0.6s ease; }
+
+/* Favorites */
+.favorite-item {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  margin-bottom: 6px; cursor: pointer; transition: all 0.2s;
+}
+.favorite-item:hover { border-color: rgba(239,68,68,0.4); }
+.fav-icon { font-size: 18px; flex-shrink: 0; }
+.fav-info { flex: 1; min-width: 0; }
+.fav-name { font-size: 13px; font-weight: 600; }
+.fav-date { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+.notes-area {
+  width: 100%; height: 150px; padding: 10px 12px;
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); font-family: var(--font); font-size: 13px;
+  resize: vertical; outline: none; line-height: 1.6;
+}
+.notes-area:focus { border-color: var(--accent); }
+
+.recent-route-item {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px;
+}
+.route-from-to { flex: 1; }
+.route-from-to .from { font-size: 11px; color: var(--muted); }
+.route-from-to .to { font-size: 13px; font-weight: 600; margin-top: 1px; }
+.route-meta { font-size: 10px; color: var(--muted); font-family: var(--mono); }
+
+.empty-state { text-align: center; padding: 30px 20px; color: var(--muted); }
+.empty-state .empty-icon { font-size: 40px; margin-bottom: 8px; opacity: 0.4; }
+.empty-state p { font-size: 13px; }
+
+/* ══ CHATBOT ══ */
+#chatbot {
+  position: fixed; bottom: 20px; right: 20px;
+  z-index: 9999; display: flex; flex-direction: column; align-items: flex-end;
+}
+
+#bot-btn {
+  width: 60px; height: 60px; border-radius: 50%;
+  background: linear-gradient(135deg,#f97316,#fbbf24);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 26px; cursor: pointer;
+  box-shadow: 0 4px 20px rgba(249,115,22,0.4);
+  transition: all 0.2s; border: none; flex-shrink: 0;
+}
+#bot-btn:hover { transform:scale(1.08); box-shadow:0 6px 28px rgba(249,115,22,0.6); }
+
+#chatbox {
+  display: none; width: 340px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 16px; margin-bottom: 10px; overflow: hidden;
+  box-shadow: 0 16px 48px rgba(0,0,0,0.5); flex-direction: column; max-height: 560px;
+}
+#chatbox.open { display: flex; animation: chatOpen 0.25s ease; }
+@keyframes chatOpen {
+  from { opacity:0; transform:translateY(12px) scale(0.96); }
+  to   { opacity:1; transform:translateY(0) scale(1); }
+}
+
+#chat-header {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(135deg,rgba(249,115,22,0.15),rgba(251,191,36,0.1));
+}
+.chat-bot-avatar {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: linear-gradient(135deg,#f97316,#fbbf24);
+  display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0;
+}
+.chat-bot-info { flex: 1; }
+.chat-bot-name { font-size: 13px; font-weight: 700; }
+.chat-bot-status { font-size: 10px; color: var(--accent3); display: flex; align-items: center; gap: 4px; }
+.chat-status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent3); }
+#chat-close { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; transition: color 0.2s; }
+#chat-close:hover { color: var(--text); }
+
+/* ══ QUESTION FLOW — the bot asks Qs ══ */
+#chat-question-flow {
+  padding: 10px 12px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+}
+.qf-title { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px; }
+.qf-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.qf-chip {
+  padding: 5px 10px; border-radius: 14px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--muted); font-size: 10px;
+  cursor: pointer; font-family: var(--font); font-weight: 500; transition: all 0.2s;
+}
+.qf-chip:hover { border-color: var(--warn); color: var(--warn); background: rgba(245,158,11,0.06); }
+
+#chatlog {
+  flex: 1; overflow-y: auto; padding: 12px;
+  display: flex; flex-direction: column; gap: 8px; min-height: 160px; max-height: 280px;
+}
+#chatlog::-webkit-scrollbar { width: 3px; }
+#chatlog::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+.chat-msg { display: flex; gap: 8px; align-items: flex-start; animation: msgIn 0.2s ease; }
+@keyframes msgIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+.chat-msg.user { flex-direction: row-reverse; }
+.chat-bubble {
+  max-width: 82%; padding: 9px 12px; border-radius: 12px;
+  font-size: 12px; line-height: 1.55; white-space: pre-wrap;
+}
+.chat-bubble.bot  { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-bottom-left-radius: 4px; }
+.chat-bubble.user { background: linear-gradient(135deg,#f97316,#fbbf24); color: #0a0e1a; font-weight: 500; border-bottom-right-radius: 4px; }
+
+/* ── Vehicle Card in chat ── */
+.chat-vehicle-card {
+  background: var(--bg); border: 1.5px solid var(--accent);
+  border-radius: 10px; padding: 10px 12px; margin-top: 6px;
+  display: flex; align-items: center; gap: 10px;
+}
+.cvc-icon { font-size: 30px; }
+.cvc-info .cvc-name { font-size: 14px; font-weight: 700; color: var(--accent); }
+.cvc-info .cvc-desc { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.cvc-badge { margin-left: auto; padding: 4px 8px; border-radius: 8px; font-size: 10px; font-weight: 700; }
+
+.chat-avatar { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; margin-top: 2px; }
+.chat-avatar.bot-av { background: linear-gradient(135deg,#f97316,#fbbf24); }
+.chat-avatar.user-av { background: var(--accent2); }
+
+/* typing indicator */
+.typing-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); margin: 0 2px; animation: typingBounce 1.2s ease-in-out infinite; }
+.typing-dot:nth-child(2){animation-delay:0.2s}
+.typing-dot:nth-child(3){animation-delay:0.4s}
+@keyframes typingBounce { 0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-5px)} }
+
+/* chat input row */
+#chat-input-area {
+  display: flex; align-items: center; gap: 6px; padding: 10px 12px;
+  border-top: 1px solid var(--border); background: var(--surface2);
+}
+#chatinput {
+  flex: 1; padding: 8px 10px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 20px;
+  color: var(--text); font-family: var(--font); font-size: 12px; outline: none; transition: border-color 0.2s;
+}
+#chatinput:focus { border-color: var(--warn); }
+#chatinput::placeholder { color: var(--muted); }
+
+.chat-voice-btn {
+  width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--bg); color: var(--muted); display: flex; align-items: center;
+  justify-content: center; cursor: pointer; font-size: 13px; transition: all 0.2s; flex-shrink: 0;
+}
+.chat-voice-btn:hover,.chat-voice-btn.active { border-color: var(--danger); color: var(--danger); }
+.chat-voice-btn.active { animation: pulse-ring 1s infinite; }
+
+.chat-send-btn {
+  width: 32px; height: 32px; border-radius: 50%; border: none;
+  background: linear-gradient(135deg,#f97316,#fbbf24);
+  color: #0a0e1a; display: flex; align-items: center;
+  justify-content: center; cursor: pointer; font-size: 13px; transition: all 0.2s; flex-shrink: 0;
+}
+.chat-send-btn:hover { transform: scale(1.1); }
+
+.chat-lang {
+  padding: 4px 6px; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--muted); font-size: 10px; cursor: pointer; outline: none;
+}
+
+.chat-listening {
+  display: none; align-items: center; gap: 3px; padding: 8px 12px;
+  background: rgba(239,68,68,0.1); border-radius: 8px;
+}
+.chat-listening.show { display: flex; }
+.chat-wave { width: 3px; background: var(--danger); border-radius: 2px; animation: wave 0.8s ease-in-out infinite alternate; }
+.chat-wave:nth-child(1){height:6px;animation-delay:0s}
+.chat-wave:nth-child(2){height:12px;animation-delay:0.1s}
+.chat-wave:nth-child(3){height:18px;animation-delay:0.2s}
+.chat-wave:nth-child(4){height:12px;animation-delay:0.3s}
+.chat-wave:nth-child(5){height:6px;animation-delay:0.4s}
+@keyframes wave { from{transform:scaleY(0.4)} to{transform:scaleY(1)} }
+
+/* voice waves topbar */
+.voice-waves { display:none; align-items:center; gap:3px; height:20px; }
+.voice-waves.active { display:flex; }
+.voice-wave { width:3px; background:var(--danger); border-radius:2px; animation:wave 0.8s ease-in-out infinite alternate; }
+.voice-wave:nth-child(1){height:8px;animation-delay:0s}
+.voice-wave:nth-child(2){height:14px;animation-delay:0.1s}
+.voice-wave:nth-child(3){height:20px;animation-delay:0.2s}
+.voice-wave:nth-child(4){height:14px;animation-delay:0.3s}
+.voice-wave:nth-child(5){height:8px;animation-delay:0.4s}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div id="topbar">
+  <div id="logo">Route<span>Master</span></div>
+  <div class="search-row">
+    <div class="search-box" style="max-width:220px">
+      <i class="fa fa-circle-dot"></i>
+      <input type="text" id="input-from" placeholder="Your location..." autocomplete="off"/>
+      <div class="autocomplete-list" id="ac-from"></div>
+    </div>
+    <div class="search-box" style="max-width:220px">
+      <i class="fa fa-location-dot"></i>
+      <input type="text" id="input-to" placeholder="Destination..." autocomplete="off"/>
+      <div class="autocomplete-list" id="ac-to"></div>
+    </div>
+    <button class="btn btn-voice" id="voice-btn" title="Voice input">
+      <i class="fa fa-microphone"></i>
+      <span class="voice-waves" id="voice-waves">
+        <div class="voice-wave"></div><div class="voice-wave"></div>
+        <div class="voice-wave"></div><div class="voice-wave"></div>
+        <div class="voice-wave"></div>
+      </span>
+    </button>
+    <button class="btn btn-accent" id="route-btn"><i class="fa fa-route"></i> Route</button>
+    <button class="btn btn-ghost" id="locate-btn" title="Use my location"><i class="fa fa-location-crosshairs"></i></button>
+    <button class="btn btn-ghost" id="clear-btn"><i class="fa fa-xmark"></i></button>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div id="app">
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <div id="sidebar-inner">
+
+      <!-- Vehicle -->
+      <div class="card">
+        <div class="card-title"><i class="fa fa-car"></i> Travel Mode</div>
+        <div class="vehicle-grid">
+          <button class="vehicle-btn active" data-vehicle="car"  data-speed="50" data-profile="car" ><i class="fa fa-car"></i> Car</button>
+          <button class="vehicle-btn" data-vehicle="bike" data-speed="15" data-profile="bike"><i class="fa fa-bicycle"></i> Bike</button>
+          <button class="vehicle-btn" data-vehicle="walk" data-speed="5"  data-profile="foot"><i class="fa fa-person-walking"></i> Walk</button>
+          <button class="vehicle-btn" data-vehicle="bus"  data-speed="30" data-profile="car" ><i class="fa fa-bus"></i> Transit</button>
+          <button class="vehicle-btn" data-vehicle="truck"data-speed="40" data-profile="car" ><i class="fa fa-truck"></i> Truck</button>
+          <button class="vehicle-btn" data-vehicle="moto" data-speed="55" data-profile="car" ><i class="fa fa-motorcycle"></i> Moto</button>
+        </div>
+      </div>
+
+      <!-- Route Summary -->
+      <div class="card" id="route-summary">
+        <div class="card-title"><i class="fa fa-chart-bar"></i> Route Summary</div>
+        <div class="summary-grid">
+          <div class="summary-stat"><div class="val" id="s-dist">—</div><div class="lbl">Distance</div></div>
+          <div class="summary-stat"><div class="val" id="s-time">—</div><div class="lbl">Est. Time</div></div>
+          <div class="summary-stat"><div class="val" id="s-via">—</div><div class="lbl">Via</div></div>
+          <div class="summary-stat"><div class="val" id="s-speed" style="color:var(--accent3)">—</div><div class="lbl">Avg Speed</div></div>
+        </div>
+        <div style="margin-top:10px">
+          <button class="btn btn-ghost" id="btn-360" style="width:100%;justify-content:center">
+            <i class="fa fa-street-view"></i> 360° Street View
+          </button>
+        </div>
+      </div>
+
+      <!-- ══ REAL-TIME CROWD PREDICTION DASHBOARD ══ -->
+      <div class="card" id="crowd-dashboard">
+        <div class="card-title"><i class="fa fa-users"></i> Crowd Intelligence</div>
+
+        <div class="crowd-live-badge">
+          <div class="live-pulse"></div>
+          LIVE PREDICTION
+        </div>
+
+        <!-- Hero level -->
+        <div class="crowd-hero">
+          <div class="crowd-hero-left">
+            <div class="crowd-hero-level" id="crowd-hero-val">—</div>
+            <div class="crowd-hero-label">Current Crowd</div>
+          </div>
+          <div class="crowd-hero-right">
+            <div class="crowd-status-pill" id="crowd-status-pill">—</div>
+            <div class="crowd-speed" id="crowd-speed-est">Est. delay: —</div>
+          </div>
+        </div>
+
+        <!-- Mini stats -->
+        <div class="crowd-mini-row">
+          <div class="crowd-mini">
+            <div class="m-val" id="mini-best-time" style="color:var(--accent3)">—</div>
+            <div class="m-lbl">Best Time</div>
+          </div>
+          <div class="crowd-mini">
+            <div class="m-val" id="mini-peak-time" style="color:var(--danger)">—</div>
+            <div class="m-lbl">Peak Hour</div>
+          </div>
+          <div class="crowd-mini">
+            <div class="m-val" id="mini-avg" style="color:var(--warn)">—</div>
+            <div class="m-lbl">Day Avg</div>
+          </div>
+        </div>
+
+        <!-- Hourly timeline -->
+        <div class="crowd-timeline-label">
+          <span>Hourly Forecast</span>
+          <span id="crowd-updated" style="font-size:9px">Updated just now</span>
+        </div>
+        <div class="crowd-bar-wrap" id="crowd-bars"></div>
+
+        <!-- Best time strip -->
+        <div class="crowd-best-strip">
+          <div>
+            <div class="bs-label">🟢 Recommended departure</div>
+          </div>
+          <div class="bs-time" id="best-depart">—</div>
+        </div>
+
+        <!-- Insight -->
+        <div class="crowd-insight" id="crowd-insight">
+          <strong>💡 Tip:</strong> Loading crowd analysis...
+        </div>
+      </div>
+
+      <!-- Nearby Places -->
+      <div class="card" id="nearby-card" style="display:none">
+        <div class="card-title"><i class="fa fa-map-marker-alt"></i> Nearby Places</div>
+        <div class="places-filter">
+          <div class="place-tag active" data-type="all">All</div>
+          <div class="place-tag" data-type="restaurant">🍽 Food</div>
+          <div class="place-tag" data-type="hospital">🏥 Health</div>
+          <div class="place-tag" data-type="fuel">⛽ Fuel</div>
+          <div class="place-tag" data-type="hotel">🏨 Stay</div>
+          <div class="place-tag" data-type="cafe">☕ Cafe</div>
+          <div class="place-tag" data-type="park">🌳 Park</div>
+          <div class="place-tag" data-type="bank">💰 Bank</div>
+          <div class="place-tag" data-type="police">👮 Police</div>
+        </div>
+        <div id="places-list"></div>
+      </div>
+
+      <!-- Legend -->
+      <div class="card">
+        <div class="card-title"><i class="fa fa-circle-info"></i> Map Legend</div>
+        <div class="legend-grid">
+          <div class="legend-item"><i class="fa fa-route"          style="color:#00d4ff"></i> Your Route</div>
+          <div class="legend-item"><i class="fa fa-map-pin"        style="color:#10b981"></i> Start</div>
+          <div class="legend-item"><i class="fa fa-flag"           style="color:#ef4444"></i> Destination</div>
+          <div class="legend-item"><i class="fa fa-utensils"       style="color:#f59e0b"></i> Restaurant</div>
+          <div class="legend-item"><i class="fa fa-hospital"       style="color:#e11d48"></i> Hospital</div>
+          <div class="legend-item"><i class="fa fa-gas-pump"       style="color:#7c3aed"></i> Fuel</div>
+          <div class="legend-item"><i class="fa fa-bed"            style="color:#0ea5e9"></i> Hotel</div>
+          <div class="legend-item"><i class="fa fa-coffee"         style="color:#f97316"></i> Cafe</div>
+          <div class="legend-item"><i class="fa fa-tree"           style="color:#34d399"></i> Park</div>
+          <div class="legend-item"><i class="fa fa-money-bill-wave"style="color:#facc15"></i> ATM/Bank</div>
+          <div class="legend-item"><i class="fa fa-shield-halved"  style="color:#3b82f6"></i> Police</div>
+          <div class="legend-item"><i class="fa fa-layer-group"    style="color:#64748b"></i> Cluster</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- MAP -->
+  <div id="map-wrap">
+    <div id="map"></div>
+
+    <!-- Vehicle Suggestion Overlay (on map) -->
+    <div id="vehicle-suggestion-overlay">
+      <button class="vs-close" id="vs-close-btn"><i class="fa fa-xmark"></i></button>
+      <span class="vs-icon-big" id="vs-icon">🚗</span>
+      <div class="vs-label">Best Vehicle</div>
+      <div class="vs-vehicle-name" id="vs-name">Car</div>
+      <div class="vs-reason" id="vs-reason">Optimal for this distance</div>
+    </div>
+
+    <div id="sidebar-toggle" title="Toggle sidebar"><i class="fa fa-bars"></i></div>
+
+    <div id="map-controls">
+      <div class="map-ctrl-btn" id="ctrl-zoom-in"   title="Zoom in"><i class="fa fa-plus"></i></div>
+      <div class="map-ctrl-btn" id="ctrl-zoom-out"  title="Zoom out"><i class="fa fa-minus"></i></div>
+      <div class="map-ctrl-btn" id="ctrl-satellite" title="Toggle satellite"><i class="fa fa-satellite"></i></div>
+      <div class="map-ctrl-btn" id="ctrl-locate"    title="My location"><i class="fa fa-location-crosshairs"></i></div>
+      <div class="map-ctrl-btn" id="ctrl-fit"       title="Fit route"><i class="fa fa-expand"></i></div>
+    </div>
+
+    <div id="status-bar">
+      <div class="dot"></div>
+      <span id="status-text">Click on map or search to begin</span>
+    </div>
+  </div>
+</div>
+
+<!-- 360 Modal -->
+<div id="modal-360">
+  <div id="modal-inner">
+    <div id="modal-header">
+      <h3><i class="fa fa-street-view" style="color:var(--accent)"></i> &nbsp;360° Street View</h3>
+      <button class="btn btn-ghost" id="close-360"><i class="fa fa-xmark"></i> Close</button>
+    </div>
+    <iframe id="modal-iframe" allowfullscreen></iframe>
+  </div>
+</div>
+
+<!-- Profile Icon -->
+<div id="profile-icon" title="My Profile"><i class="fa fa-user"></i></div>
+
+<!-- Profile Modal -->
+<div id="profile-modal">
+  <div id="profile-modal-inner">
+    <div id="profile-header">
+      <h3>
+        <div class="profile-avatar" style="width:36px;height:36px;font-size:16px;margin:0">👤</div>
+        My Profile
+      </h3>
+      <button class="btn btn-ghost" id="close-profile" style="padding:6px 10px"><i class="fa fa-xmark"></i></button>
+    </div>
+
+    <div class="profile-tabs">
+      <div class="profile-tab active" data-tab="overview"><i class="fa fa-user-circle"></i>Overview</div>
+      <div class="profile-tab" data-tab="bucket"><i class="fa fa-list-check"></i>Bucket List</div>
+      <div class="profile-tab" data-tab="favorites"><i class="fa fa-heart"></i>Favorites</div>
+      <div class="profile-tab" data-tab="notes"><i class="fa fa-pen-to-square"></i>Notes</div>
+    </div>
+
+    <!-- Overview Tab -->
+    <div class="tab-panel active" id="tab-overview">
+      <div style="text-align:center;margin-bottom:16px">
+        <div class="profile-avatar">🧭</div>
+        <input class="profile-name-input" id="profile-name" value="Traveler" placeholder="Your name"/>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">Click to edit your name</div>
+      </div>
+      <div class="profile-stats">
+        <div class="profile-stat-box"><div class="stat-num" id="stat-routes">0</div><div class="stat-lbl">Routes</div></div>
+        <div class="profile-stat-box"><div class="stat-num" id="stat-bucket">0</div><div class="stat-lbl">Bucket Items</div></div>
+        <div class="profile-stat-box"><div class="stat-num" id="stat-favs">0</div><div class="stat-lbl">Favorites</div></div>
+      </div>
+      <div class="card-title" style="margin-bottom:8px"><i class="fa fa-clock-rotate-left"></i> Recent Routes</div>
+      <div id="recent-routes-list">
+        <div class="empty-state"><div class="empty-icon">🗺️</div><p>No routes yet. Start navigating!</p></div>
+      </div>
+    </div>
+
+    <!-- Bucket List Tab -->
+    <div class="tab-panel" id="tab-bucket">
+      <div class="card-title" style="margin-bottom:8px"><i class="fa fa-list-check"></i> Travel Bucket List</div>
+
+      <!-- Progress bar -->
+      <div class="bucket-progress" id="bucket-progress-wrap">
+        <div class="bp-label">
+          <span>Travel Goals</span>
+          <span id="bucket-progress-txt">0 / 0 completed</span>
+        </div>
+        <div class="bp-bar"><div class="bp-fill" id="bucket-progress-fill" style="width:0%"></div></div>
+      </div>
+
+      <!-- Add row -->
+      <div class="bucket-add-row">
+        <input id="new-bucket-item" placeholder="Add a dream destination or experience..." />
+        <button class="btn btn-accent" id="add-bucket-item" style="padding:8px 12px"><i class="fa fa-plus"></i></button>
+      </div>
+
+      <!-- Priority selector -->
+      <div style="display:flex;gap:6px;margin-bottom:10px;align-items:center;font-size:11px;color:var(--muted)">
+        <span>Priority:</span>
+        <button class="bucket-priority pri-high" id="pri-high-btn" onclick="selectPriority('high')">🔴 High</button>
+        <button class="bucket-priority pri-med"  id="pri-med-btn"  onclick="selectPriority('med')" style="border:2px solid var(--warn)">🟡 Med</button>
+        <button class="bucket-priority pri-low"  id="pri-low-btn"  onclick="selectPriority('low')">🟢 Low</button>
+      </div>
+
+      <!-- Categories -->
+      <div class="bucket-section-title"><i class="fa fa-fire" style="color:var(--danger)"></i> High Priority</div>
+      <div id="bucket-high"></div>
+      <div class="bucket-section-title"><i class="fa fa-star" style="color:var(--warn)"></i> Medium Priority</div>
+      <div id="bucket-med"></div>
+      <div class="bucket-section-title"><i class="fa fa-leaf" style="color:var(--accent3)"></i> Someday</div>
+      <div id="bucket-low"></div>
+    </div>
+
+    <!-- Favorites Tab -->
+    <div class="tab-panel" id="tab-favorites">
+      <div class="card-title" style="margin-bottom:10px"><i class="fa fa-heart"></i> Favorite Places</div>
+      <div class="bucket-add-row">
+        <input id="new-favorite" placeholder="Add favorite place..." />
+        <button class="btn btn-accent" id="add-favorite" style="padding:8px 12px"><i class="fa fa-plus"></i></button>
+      </div>
+      <div id="favorites-list">
+        <div class="empty-state"><div class="empty-icon">❤️</div><p>Save your favorite places here!</p></div>
+      </div>
+    </div>
+
+    <!-- Notes Tab -->
+    <div class="tab-panel" id="tab-notes">
+      <div class="card-title" style="margin-bottom:10px"><i class="fa fa-pen-to-square"></i> Travel Notes</div>
+      <textarea class="notes-area" id="notes-textarea" placeholder="Jot down travel tips, packing lists, reminders...&#10;&#10;e.g. 'Remember to carry ID for highway tolls'"></textarea>
+      <button class="btn btn-accent" id="save-notes" style="width:100%;margin-top:10px;justify-content:center"><i class="fa fa-floppy-disk"></i> Save Notes</button>
+      <div id="notes-saved-msg" style="text-align:center;font-size:11px;color:var(--accent3);margin-top:6px;display:none">✅ Saved!</div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+<!-- Loader -->
+<div id="loader"><div class="spinner"></div></div>
+
+<!-- ══ ENHANCED CHATBOT ══ -->
+<div id="chatbot">
+  <div id="chatbox">
+    <div id="chat-header">
+      <div class="chat-bot-avatar">🎈</div>
+      <div class="chat-bot-info">
+        <div class="chat-bot-name">RouteBot</div>
+        <div class="chat-bot-status"><div class="chat-status-dot"></div> Online · Multilingual</div>
+      </div>
+      <button id="chat-close"><i class="fa fa-xmark"></i></button>
+    </div>
+
+    <!-- Question flow chips -->
+    <div id="chat-question-flow">
+      <div class="qf-title">💬 Ask me anything</div>
+      <div class="qf-chips">
+        <button class="qf-chip" data-q="What's the best vehicle for my route?">🚗 Best vehicle?</button>
+        <button class="qf-chip" data-q="How crowded is the route right now?">👥 Crowd level?</button>
+        <button class="qf-chip" data-q="Show me nearby restaurants">🍽 Restaurants?</button>
+        <button class="qf-chip" data-q="Show my bucket list">📋 Bucket list</button>
+        <button class="qf-chip" data-q="Tips to avoid traffic jams">🚦 Avoid traffic?</button>
+        <button class="qf-chip" data-q="What are good times to travel today?">⏰ Best time?</button>
+        <button class="qf-chip" data-q="How do I save a favorite place?">❤️ Save place?</button>
+        <button class="qf-chip" data-q="Help me plan my trip">🗺 Plan trip</button>
+      </div>
+    </div>
+
+    <div id="chatlog"></div>
+
+    <div class="chat-listening" id="chat-listening">
+      <div class="chat-wave"></div><div class="chat-wave"></div>
+      <div class="chat-wave"></div><div class="chat-wave"></div>
+      <div class="chat-wave"></div>
+      <span style="margin-left:6px;font-size:11px;color:var(--danger)">Listening...</span>
+    </div>
+
+    <div id="chat-input-area">
+      <select class="chat-lang" id="chat-lang">
+        <option value="en-IN">🇮🇳 EN</option>
+        <option value="hi-IN">🇮🇳 HI</option>
+        <option value="ta-IN">🇮🇳 TA</option>
+        <option value="te-IN">🇮🇳 TE</option>
+        <option value="kn-IN">🇮🇳 KN</option>
+        <option value="ml-IN">🇮🇳 ML</option>
+        <option value="en-US">🇺🇸 EN</option>
+        <option value="es-ES">🇪🇸 ES</option>
+        <option value="fr-FR">🇫🇷 FR</option>
+        <option value="de-DE">🇩🇪 DE</option>
+        <option value="ja-JP">🇯🇵 JP</option>
+        <option value="zh-CN">🇨🇳 ZH</option>
+        <option value="ar-SA">🇸🇦 AR</option>
+      </select>
+      <input id="chatinput" placeholder="Ask in any language..." />
+      <button class="chat-voice-btn" id="chat-voice-btn" title="Voice input"><i class="fa fa-microphone"></i></button>
+      <button class="chat-send-btn" id="chat-send-btn"><i class="fa fa-paper-plane"></i></button>
+    </div>
+  </div>
+  <button id="bot-btn">🎈</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+
+<script>
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+const state = {
+  fromLatLng: null, toLatLng: null,
+  fromName: '', toName: '',
+  vehicle: { speed: 50, profile: 'car', name: 'Car' },
+  routeLayer: null, markerFrom: null, markerTo: null,
+  clusterGroup: null, nearbyMarkers: [], allNearby: [],
+  activeType: 'all',
+  userLat: 12.9716, userLng: 77.5946,
+  isSatellite: false, acTarget: null,
+  voiceActive: false, chatVoiceActive: false,
+  liveMarker: null,
+  routeLegendGroup: null,  // NEW: separate layer group for route legend icons
+};
+
+let toastTimer = null;
+let crowdInterval = null;
+let currentPriority = 'med';
+
+// ═══════════════════════════════════════════════
+//  USER PROFILE
+// ═══════════════════════════════════════════════
+let userProfile = {
+  name: 'Traveler',
+  bucketList: [],
+  favorites: [],
+  notes: '',
+  recentRoutes: [],
+  routeCount: 0,
+};
+
+function loadProfile() {
+  try { const s = localStorage.getItem('routeMasterProfile_v3'); if (s) userProfile = {...userProfile,...JSON.parse(s)}; } catch(e) {}
+}
+function saveProfile() {
+  try { localStorage.setItem('routeMasterProfile_v3', JSON.stringify(userProfile)); } catch(e) {}
+}
+loadProfile();
+
+// ═══════════════════════════════════════════════
+//  MAP INIT
+// ═══════════════════════════════════════════════
+const osmTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19});
+const satTile = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri',maxZoom:19});
+const map = L.map('map',{center:[state.userLat,state.userLng],zoom:13,zoomControl:false,layers:[osmTile]});
+
+// ═══════════════════════════════════════════════
+//  ICON FACTORIES
+// ═══════════════════════════════════════════════
+function makeIcon(color, emoji, size=36) {
+  return L.divIcon({
+    className:'',
+    html:`<div style="width:${size}px;height:${size}px;background:${color};border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid rgba(255,255,255,0.3);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 12px rgba(0,0,0,0.4);"><span style="transform:rotate(45deg);font-size:${size*0.38}px">${emoji}</span></div>`,
+    iconSize:[size,size],iconAnchor:[size/2,size],popupAnchor:[0,-size],
+  });
+}
+function makePlaceIcon(color, emoji) {
+  return L.divIcon({
+    className:'',
+    html:`<div style="width:32px;height:32px;background:${color};border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;border:2px solid rgba(255,255,255,0.25);box-shadow:0 2px 10px rgba(0,0,0,0.5);cursor:pointer;">${emoji}</div>`,
+    iconSize:[32,32],iconAnchor:[16,16],popupAnchor:[0,-20],
+  });
+}
+
+// ── NEW: Route Legend Marker Icon (circular bubble on route) ──
+function makeRouteLegendIcon(color, emoji) {
+  return L.divIcon({
+    className: '',
+    html: `<div class="route-legend-icon" style="background:${color};">${emoji}</div>`,
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
+    popupAnchor: [0, -22],
+  });
+}
+
+const ICONS = { from: makeIcon('#10b981','🟢',38), to: makeIcon('#ef4444','📍',38) };
+
+// ═══════════════════════════════════════════════
+//  PLACE TYPES
+// ═══════════════════════════════════════════════
+const PLACE_TYPES = {
+  restaurant:{ tag:'amenity=restaurant', icon:makePlaceIcon('#f59e0b','🍽'), color:'#f59e0b', emoji:'🍽', label:'Restaurant' },
+  hospital:  { tag:'amenity=hospital',   icon:makePlaceIcon('#e11d48','🏥'), color:'#e11d48', emoji:'🏥', label:'Hospital' },
+  fuel:      { tag:'amenity=fuel',        icon:makePlaceIcon('#7c3aed','⛽'), color:'#7c3aed', emoji:'⛽', label:'Fuel Station' },
+  hotel:     { tag:'tourism=hotel',       icon:makePlaceIcon('#0ea5e9','🏨'), color:'#0ea5e9', emoji:'🏨', label:'Hotel' },
+  cafe:      { tag:'amenity=cafe',        icon:makePlaceIcon('#f97316','☕'), color:'#f97316', emoji:'☕', label:'Cafe' },
+  park:      { tag:'leisure=park',        icon:makePlaceIcon('#34d399','🌳'), color:'#34d399', emoji:'🌳', label:'Park' },
+  bank:      { tag:'amenity=bank',        icon:makePlaceIcon('#facc15','💰'), color:'#facc15', emoji:'💰', label:'ATM/Bank' },
+  police:    { tag:'amenity=police',      icon:makePlaceIcon('#3b82f6','👮'), color:'#3b82f6', emoji:'👮', label:'Police' },
+};
+
+// ═══════════════════════════════════════════════
+//  MAP CLICK
+// ═══════════════════════════════════════════════
+map.on('click', (e) => {
+  if (!state.fromLatLng) { placeFrom(e.latlng.lat,e.latlng.lng,`${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`); toast('📍 Start set. Click destination.'); }
+  else if (!state.toLatLng) { placeTo(e.latlng.lat,e.latlng.lng,`${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`); calcRoute(); }
+});
+
+// ═══════════════════════════════════════════════
+//  CROWD DATA ENGINE
+// ═══════════════════════════════════════════════
+const CROWD_HOURS_LIST = [6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22];
+const CROWD_BASE_PROFILE = [20,35,82,75,55,50,65,60,55,52,58,85,88,70,40,28,15];
+
+function getCrowdForHour(h) {
+  const idx = CROWD_HOURS_LIST.indexOf(h);
+  if (idx < 0) return 12;
+  const base = CROWD_BASE_PROFILE[idx] || 20;
+  return Math.min(99, Math.max(5, base + Math.floor(Math.random()*10-5)));
+}
+
+function getCurrentCrowdLevel() {
+  return getCrowdForHour(new Date().getHours());
+}
+
+function buildCrowdDashboard() {
+  const now = new Date().getHours();
+  const levels = CROWD_HOURS_LIST.map(h => getCrowdForHour(h));
+  const labels = CROWD_HOURS_LIST.map(h => h > 12 ? `${h-12}PM` : h === 12 ? '12PM' : `${h}AM`);
+
+  const nowLevel = getCrowdForHour(now);
+  const nowCls = nowLevel < 40 ? 'pill-low' : nowLevel < 70 ? 'pill-med' : 'pill-high';
+  const nowTxt = nowLevel < 40 ? '🟢 Low Traffic' : nowLevel < 70 ? '🟡 Moderate' : '🔴 High Congestion';
+  const delayEst = nowLevel < 40 ? 'No delay' : nowLevel < 70 ? `+${Math.round((nowLevel-30)/5)} min delay` : `+${Math.round(nowLevel/4)} min delay`;
+
+  document.getElementById('crowd-hero-val').textContent = `${nowLevel}%`;
+  document.getElementById('crowd-hero-val').className = `crowd-hero-level`;
+  const pill = document.getElementById('crowd-status-pill');
+  pill.textContent = nowTxt;
+  pill.className = `crowd-status-pill ${nowCls}`;
+  document.getElementById('crowd-speed-est').textContent = `Est. delay: ${delayEst}`;
+
+  const minIdx = levels.indexOf(Math.min(...levels));
+  const maxIdx = levels.indexOf(Math.max(...levels));
+  const avg = Math.round(levels.reduce((a,b)=>a+b,0)/levels.length);
+  document.getElementById('mini-best-time').textContent = labels[minIdx];
+  document.getElementById('mini-peak-time').textContent = labels[maxIdx];
+  document.getElementById('mini-avg').textContent = `${avg}%`;
+  document.getElementById('best-depart').textContent = labels[minIdx];
+
+  const container = document.getElementById('crowd-bars');
+  container.innerHTML = '';
+  CROWD_HOURS_LIST.forEach((h, i) => {
+    const lvl = levels[i];
+    const cls = lvl < 40 ? 'crowd-low' : lvl < 70 ? 'crowd-med' : 'crowd-high';
+    const isNow = h === now || (h < now && (CROWD_HOURS_LIST[i+1]||24) > now);
+    container.innerHTML += `
+      <div class="crowd-hour ${isNow?'current-hour':''}">
+        <span class="hour-lbl">${labels[i]}</span>
+        <div class="crowd-track"><div class="crowd-fill ${cls}" style="width:0%" data-target="${lvl}"></div></div>
+        <span class="crowd-count">${lvl}%</span>
+        <span class="now-marker">${isNow?'◀':''}</span>
+      </div>`;
+  });
+
+  setTimeout(() => {
+    document.querySelectorAll('.crowd-fill[data-target]').forEach(el => {
+      el.style.width = el.dataset.target + '%';
+    });
+  }, 80);
+
+  const now2 = new Date();
+  document.getElementById('crowd-updated').textContent = `Updated ${now2.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`;
+
+  const insight = document.getElementById('crowd-insight');
+  if (nowLevel < 40)
+    insight.innerHTML = `<strong>✅ Great time to travel!</strong> Roads are clear. Enjoy the smooth ride — current crowd is only ${nowLevel}%.`;
+  else if (nowLevel < 70)
+    insight.innerHTML = `<strong>⚠️ Moderate traffic ahead.</strong> Best window today is <strong>${labels[minIdx]}</strong> with ${levels[minIdx]}% crowd. Factor in +${Math.round((nowLevel-30)/5)} min extra.`;
+  else
+    insight.innerHTML = `<strong>🔴 High congestion!</strong> Expect significant delays. Consider leaving at <strong>${labels[minIdx]}</strong> for the smoothest journey (${levels[minIdx]}% crowd).`;
+
+  document.getElementById('crowd-dashboard').style.display = 'block';
+}
+
+// ═══════════════════════════════════════════════
+//  VEHICLE SUGGESTION
+// ═══════════════════════════════════════════════
+function showVehicleSuggestion(distKm) {
+  let icon, name, reason;
+  if (distKm < 1.5)       { icon='🚶'; name='Walking';     reason=`Only ${distKm.toFixed(1)}km — a pleasant walk!`; }
+  else if (distKm < 5)    { icon='🚴'; name='Bicycle';     reason=`${distKm.toFixed(1)}km — perfect cycling distance`; }
+  else if (distKm < 15)   { icon='🛵'; name='Motorbike';   reason=`${distKm.toFixed(1)}km — quick on two wheels`; }
+  else if (distKm < 50)   { icon='🚗'; name='Car';         reason=`${distKm.toFixed(1)}km — comfortable by car`; }
+  else if (distKm < 200)  { icon='🚌'; name='Bus / Train'; reason=`${distKm.toFixed(1)}km — consider public transit`; }
+  else                    { icon='✈️'; name='Flight';       reason=`${distKm.toFixed(0)}km — air travel recommended`; }
+  document.getElementById('vs-icon').textContent = icon;
+  document.getElementById('vs-name').textContent = name;
+  document.getElementById('vs-reason').textContent = reason;
+  document.getElementById('vehicle-suggestion-overlay').classList.add('show');
+}
+document.getElementById('vs-close-btn').addEventListener('click',()=>document.getElementById('vehicle-suggestion-overlay').classList.remove('show'));
+
+// ═══════════════════════════════════════════════
+//  GEOCODING
+// ═══════════════════════════════════════════════
+async function geocode(query) {
+  if (!query?.trim() || query.trim().length<2) return [];
+  const tryFetch = async (q) => {
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=5&addressdetails=1`,{headers:{'Accept-Language':'en'}});
+      if (r.ok) { const d=await r.json(); if(d?.length) return d; }
+    } catch(e) {}
+    return [];
+  };
+  let res = await tryFetch(query.trim());
+  if (!res.length) res = await tryFetch(query.trim() + ', India');
+  return res;
+}
+async function reverseGeocode(lat, lng) {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`,{headers:{'Accept-Language':'en'}});
+    if (!r.ok) return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    const d = await r.json();
+    return d.display_name ? d.display_name.split(',').slice(0,3).join(', ') : `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  } catch(e) { return `${lat.toFixed(5)}, ${lng.toFixed(5)}`; }
+}
+
+// ═══════════════════════════════════════════════
+//  AUTOCOMPLETE
+// ═══════════════════════════════════════════════
+let acTimer = null;
+function setupAC(inputId, acId, isFrom) {
+  const inp = document.getElementById(inputId);
+  const list = document.getElementById(acId);
+  inp.addEventListener('input', () => {
+    clearTimeout(acTimer);
+    const q = inp.value.trim();
+    if (q.length < 3) { list.classList.remove('open'); return; }
+    acTimer = setTimeout(async () => {
+      const results = await geocode(q);
+      list.innerHTML = '';
+      if (!results.length) { list.classList.remove('open'); return; }
+      results.forEach(r => {
+        const item = document.createElement('div');
+        item.className = 'autocomplete-item';
+        const short = r.display_name.split(',').slice(0,3).join(', ');
+        item.innerHTML = `<i class="fa fa-location-dot"></i> ${short}`;
+        item.addEventListener('click', () => {
+          inp.value = short; list.classList.remove('open');
+          if (isFrom) placeFrom(parseFloat(r.lat),parseFloat(r.lon),short);
+          else { placeTo(parseFloat(r.lat),parseFloat(r.lon),short); if(state.fromLatLng) calcRoute(); }
+        });
+        list.appendChild(item);
+      });
+      list.classList.add('open');
+    }, 350);
+  });
+  document.addEventListener('click', e => { if (!inp.contains(e.target)&&!list.contains(e.target)) list.classList.remove('open'); });
+}
+setupAC('input-from','ac-from',true);
+setupAC('input-to','ac-to',false);
+
+// ═══════════════════════════════════════════════
+//  PLACE FROM / TO
+// ═══════════════════════════════════════════════
+function placeFrom(lat,lng,name) {
+  state.fromLatLng=[lat,lng]; state.fromName=name;
+  document.getElementById('input-from').value=name;
+  if(state.markerFrom) map.removeLayer(state.markerFrom);
+  state.markerFrom = L.marker([lat,lng],{icon:ICONS.from}).addTo(map).bindPopup(`<div class="popup-title">📍 Start</div><div class="popup-detail">${name}</div>`);
+  setStatus(`Start set. ${state.toLatLng?'Calculating...':'Now set destination.'}`,state.toLatLng);
+}
+function placeTo(lat,lng,name) {
+  state.toLatLng=[lat,lng]; state.toName=name;
+  document.getElementById('input-to').value=name;
+  if(state.markerTo) map.removeLayer(state.markerTo);
+  state.markerTo = L.marker([lat,lng],{icon:ICONS.to}).addTo(map).bindPopup(`<div class="popup-title">🏁 Destination</div><div class="popup-detail">${name}</div>`);
+}
+
+// ═══════════════════════════════════════════════
+//  ROUTING
+// ═══════════════════════════════════════════════
+async function calcRoute() {
+  if (!state.fromLatLng||!state.toLatLng) { toast('⚠️ Set both start and destination.'); return; }
+  showLoader(true); setStatus('Calculating shortest route...',true);
+  let profile = state.vehicle.profile||'car';
+  if (['car','truck','moto','bus'].includes(profile)) profile='driving';
+  if (profile==='foot') profile='walking';
+  if (profile==='bike') profile='cycling';
+  const [fLat,fLng]=state.fromLatLng, [tLat,tLng]=state.toLatLng;
+  const url=`https://router.project-osrm.org/route/v1/${profile}/${fLng},${fLat};${tLng},${tLat}?overview=full&geometries=geojson&steps=true`;
+  try {
+    const r=await fetch(url); if(!r.ok) throw new Error(`OSRM ${r.status}`);
+    const data=await r.json(); if(!data.routes?.length) { toast('❌ No route found.'); showLoader(false); setStatus('Route not found.',false); return; }
+    const route=data.routes[0];
+    const distKm=(route.distance/1000).toFixed(1);
+    const mins=Math.round(route.duration/60);
+    const hrs=Math.floor(mins/60), remMins=mins%60;
+    const timeStr=hrs>0?`${hrs}h ${remMins}m`:`${mins}m`;
+
+    if(state.routeLayer) map.removeLayer(state.routeLayer);
+    state.routeLayer=L.geoJSON(route.geometry,{style:{color:'#00d4ff',weight:5,opacity:0.85,lineCap:'round',lineJoin:'round'}}).addTo(map);
+    map.fitBounds(L.geoJSON(route.geometry).getBounds(),{padding:[60,60]});
+
+    document.getElementById('s-dist').textContent=`${distKm} km`;
+    document.getElementById('s-time').textContent=timeStr;
+    document.getElementById('s-speed').textContent=`${state.vehicle.speed} km/h`;
+    document.getElementById('s-via').textContent=getViaName(route);
+    document.getElementById('route-summary').style.display='block';
+
+    // ── NEW: Place legend icons along the route ──
+    placeRouteLegendIcons(route.geometry.coordinates, parseFloat(distKm));
+
+    // Crowd dashboard
+    buildCrowdDashboard();
+    if(crowdInterval) clearInterval(crowdInterval);
+    crowdInterval=setInterval(buildCrowdDashboard,15000);
+
+    // Vehicle suggestion on map overlay
+    showVehicleSuggestion(parseFloat(distKm));
+
+    // Save recent route
+    userProfile.routeCount=(userProfile.routeCount||0)+1;
+    userProfile.recentRoutes=userProfile.recentRoutes||[];
+    userProfile.recentRoutes.unshift({from:state.fromName.split(',')[0],to:state.toName.split(',')[0],dist:`${distKm} km`,time:timeStr,date:new Date().toLocaleDateString()});
+    userProfile.recentRoutes=userProfile.recentRoutes.slice(0,5);
+    saveProfile();
+
+    await fetchNearby(fLat,fLng,tLat,tLng);
+    setStatus(`Route: ${distKm} km · ${timeStr}`,true);
+    toast(`✅ Route found! ${distKm} km · ${timeStr}`);
+  } catch(e) {
+    toast(`❌ Routing failed. ${e?.message||'Check connection.'}`);
+    setStatus('Error fetching route.',false);
+  }
+  showLoader(false);
+}
+
+function getViaName(route) {
+  const steps=route.legs?.[0]?.steps||[];
+  const s=steps.find(s=>s.name&&s.name.length>2);
+  return s?s.name.substring(0,15):'Direct';
+}
+
+// ═══════════════════════════════════════════════
+//  NEW: PLACE LEGEND ICONS ALONG ROUTE
+//  Shows clickable map pins for each POI type
+//  distributed evenly along the route geometry
+// ═══════════════════════════════════════════════
+
+// Legend icon definitions (matches sidebar legend)
+const ROUTE_LEGEND_ITEMS = [
+  { type: 'restaurant', emoji: '🍽', color: '#f59e0b', label: 'Restaurant', tag: 'amenity=restaurant' },
+  { type: 'hospital',   emoji: '🏥', color: '#e11d48', label: 'Hospital',   tag: 'amenity=hospital' },
+  { type: 'fuel',       emoji: '⛽', color: '#7c3aed', label: 'Fuel Station', tag: 'amenity=fuel' },
+  { type: 'hotel',      emoji: '🏨', color: '#0ea5e9', label: 'Hotel',      tag: 'tourism=hotel' },
+  { type: 'cafe',       emoji: '☕', color: '#f97316', label: 'Cafe',       tag: 'amenity=cafe' },
+  { type: 'park',       emoji: '🌳', color: '#34d399', label: 'Park',       tag: 'leisure=park' },
+  { type: 'bank',       emoji: '💰', color: '#facc15', label: 'ATM/Bank',   tag: 'amenity=bank' },
+  { type: 'police',     emoji: '👮', color: '#3b82f6', label: 'Police',     tag: 'amenity=police' },
+];
+
+// Get a point at a given fraction (0-1) along a polyline coordinates array
+function getPointAlongRoute(coords, fraction) {
+  if (!coords || coords.length < 2) return null;
+  // Calculate total length
+  let totalLen = 0;
+  const segs = [];
+  for (let i = 0; i < coords.length - 1; i++) {
+    const dx = coords[i+1][0] - coords[i][0];
+    const dy = coords[i+1][1] - coords[i][1];
+    const len = Math.sqrt(dx*dx + dy*dy);
+    segs.push(len);
+    totalLen += len;
+  }
+  // Walk to target distance
+  const target = totalLen * fraction;
+  let walked = 0;
+  for (let i = 0; i < segs.length; i++) {
+    if (walked + segs[i] >= target) {
+      const t = (target - walked) / segs[i];
+      const lng = coords[i][0] + t * (coords[i+1][0] - coords[i][0]);
+      const lat = coords[i][1] + t * (coords[i+1][1] - coords[i][1]);
+      return [lat, lng];
+    }
+    walked += segs[i];
+  }
+  return [coords[coords.length-1][1], coords[coords.length-1][0]];
+}
+
+// Build detailed popup HTML for a route legend icon
+function buildLegendIconPopup(item, lat, lng) {
+  const crowdNow = getCurrentCrowdLevel();
+  const crowdColor = crowdNow < 40 ? 'var(--accent3)' : crowdNow < 70 ? 'var(--warn)' : 'var(--danger)';
+  const crowdLabel = crowdNow < 40 ? 'Low crowd' : crowdNow < 70 ? 'Moderate' : 'Busy now';
+  const isOpen = new Date().getHours() >= 8 && new Date().getHours() <= 21;
+  const openBadge = `<span class="popup-badge ${isOpen ? 'badge-open' : 'badge-closed'}">${isOpen ? '✅ Open' : '🔴 Closed'}</span>`;
+
+  // Extra info per type
+  const extras = {
+    restaurant: `<div class="lp-row">🕐 Typical hours: 10AM – 11PM</div><div class="lp-row">💳 Cards accepted</div>`,
+    hospital:   `<div class="lp-row">🚑 24/7 Emergency</div><div class="lp-row">📞 Emergency: 108</div>`,
+    fuel:       `<div class="lp-row">⛽ Petrol & Diesel</div><div class="lp-row">🕐 Open 24/7</div>`,
+    hotel:      `<div class="lp-row">🛎 Check-in: 12PM</div><div class="lp-row">📶 Free WiFi</div>`,
+    cafe:       `<div class="lp-row">☕ Espresso & Cold Brew</div><div class="lp-row">💻 Work-friendly</div>`,
+    park:       `<div class="lp-row">🌿 Open green space</div><div class="lp-row">🕐 6AM – 8PM</div>`,
+    bank:       `<div class="lp-row">🏧 ATM Available</div><div class="lp-row">🕐 9AM – 5PM (Mon–Fri)</div>`,
+    police:     `<div class="lp-row">🛡 Local station</div><div class="lp-row">📞 Emergency: 100</div>`,
+  };
+
+  return `
+    <div class="legend-popup-wrap">
+      <div class="legend-popup-header">
+        <div class="legend-popup-emoji" style="background:${item.color}22;border:1px solid ${item.color}44">${item.emoji}</div>
+        <div>
+          <div class="legend-popup-title">${item.label} on Route</div>
+          <div class="legend-popup-type">${item.type.toUpperCase()} · Along your path</div>
+        </div>
+      </div>
+      <div class="legend-popup-detail">
+        ${extras[item.type] || ''}
+        <div style="margin-top:5px">${openBadge}</div>
+        <div class="legend-popup-crowd">
+          <div class="c-dot" style="background:${crowdColor}"></div>
+          <span>${crowdLabel} · ${crowdNow}% capacity</span>
+        </div>
+      </div>
+      <div class="legend-popup-actions">
+        <button class="popup-btn popup-btn-primary" onclick="searchNearbyType('${item.type}',${lat},${lng})">
+          <i class="fa fa-search"></i> Find Nearby
+        </button>
+        <button class="popup-btn popup-btn-secondary" onclick="addToFavoritesFromPopup('${item.label} on Route','${item.emoji}')">
+          <i class="fa fa-heart"></i> Save
+        </button>
+      </div>
+    </div>`;
+}
+
+// Search nearby of a specific type and highlight on map
+function searchNearbyType(type, lat, lng) {
+  // Filter sidebar list
+  document.querySelectorAll('.place-tag').forEach(t => t.classList.remove('active'));
+  const matchTag = document.querySelector(`.place-tag[data-type="${type}"]`);
+  if (matchTag) matchTag.classList.add('active');
+  document.querySelectorAll('.place-item').forEach(item => {
+    item.style.display = item.dataset.type === type ? 'flex' : 'none';
+  });
+  // Scroll sidebar to nearby card
+  const nearbyCard = document.getElementById('nearby-card');
+  if (nearbyCard) nearbyCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  toast(`🔍 Filtering: ${type}`);
+}
+
+// Place the legend icons along the route
+function placeRouteLegendIcons(coords, distKm) {
+  // Remove existing legend icon layer
+  if (state.routeLegendGroup) {
+    map.removeLayer(state.routeLegendGroup);
+  }
+  state.routeLegendGroup = L.layerGroup().addTo(map);
+
+  // Decide how many icons to spread based on distance
+  // We'll place each legend type at evenly-spaced fractions, skipping start/end
+  const items = ROUTE_LEGEND_ITEMS;
+  const n = items.length;
+
+  // Spread icons evenly: fractions from 0.1 to 0.9
+  // For very short routes, stack them closer
+  const spacing = 0.8 / n;  // spread across 80% of route
+
+  items.forEach((item, i) => {
+    const fraction = 0.1 + i * spacing;
+    const pt = getPointAlongRoute(coords, fraction);
+    if (!pt) return;
+
+    const icon = makeRouteLegendIcon(item.color, item.emoji);
+    const popupHTML = buildLegendIconPopup(item, pt[0], pt[1]);
+
+    const marker = L.marker(pt, {
+      icon,
+      zIndexOffset: 200,
+    });
+
+    marker.bindPopup(popupHTML, {
+      maxWidth: 290,
+      minWidth: 240,
+      className: '',
+    });
+
+    // Show a mini tooltip on hover
+    marker.bindTooltip(`<span style="font-size:11px;font-family:var(--font,sans-serif)">${item.emoji} ${item.label}</span>`, {
+      direction: 'top',
+      offset: [0, -22],
+      opacity: 0.95,
+    });
+
+    state.routeLegendGroup.addLayer(marker);
+  });
+}
+
+// ═══════════════════════════════════════════════
+//  FETCH NEARBY — RICH POPUPS ON MAP ICONS
+// ═══════════════════════════════════════════════
+async function fetchNearby(fLat,fLng,tLat,tLng) {
+  const midLat=(fLat+tLat)/2, midLng=(fLng+tLng)/2;
+  const radius=Math.min(Math.max(haversine(fLat,fLng,tLat,tLng)/2+2000,3000),15000);
+
+  if(!state.clusterGroup) { state.clusterGroup=L.markerClusterGroup(); map.addLayer(state.clusterGroup); }
+  state.clusterGroup.clearLayers();
+  state.allNearby=[];
+
+  const queries=Object.entries(PLACE_TYPES).map(([t,cfg])=>`node["${cfg.tag}"](around:${radius},${midLat},${midLng});`).join('\n');
+  const overpassQ=`[out:json][timeout:25];\n(\n${queries}\n);\nout body;`;
+
+  try {
+    const r=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:overpassQ});
+    const data=await r.json();
+    const places=(data.elements||[]).filter(el=>el.lat&&el.lon).slice(0,40).map(el=>{
+      const type=detectType(el.tags||{});
+      const cfg=PLACE_TYPES[type]||PLACE_TYPES['restaurant'];
+      return { type, cfg, name:el.tags?.name||cfg.label, lat:el.lat, lng:el.lon, dist:haversine(fLat,fLng,el.lat,el.lon), tags:el.tags||{} };
+    });
+
+    state.allNearby=places;
+
+    places.forEach(p => {
+      try {
+        const distStr=p.dist<1000?`${Math.round(p.dist)}m away`:`${(p.dist/1000).toFixed(1)}km away`;
+        const isOpen=isLikelyOpen(p.tags);
+        const openBadge=p.tags.opening_hours?`<span class="popup-badge ${isOpen?'badge-open':'badge-closed'}">${isOpen?'✅ Open':'🔴 Closed'}</span>`:'';
+        const phone=p.tags.phone?`<div class="detail-row">📞 <a href="tel:${p.tags.phone}" style="color:var(--accent)">${p.tags.phone}</a></div>`:'';
+        const website=p.tags.website?`<div class="detail-row">🌐 <a href="${p.tags.website}" target="_blank" style="color:var(--accent)">Visit Website</a></div>`:'';
+        const addr=p.tags['addr:street']?`<div class="detail-row">📍 ${p.tags['addr:street']}${p.tags['addr:housenumber']?' '+p.tags['addr:housenumber']:''}</div>`:'';
+        const stars=p.tags.stars?`<div class="detail-row">⭐ ${p.tags.stars} stars</div>`:'';
+
+        const crowdNow=getCurrentCrowdLevel();
+        const crowdColor=crowdNow<40?'var(--accent3)':crowdNow<70?'var(--warn)':'var(--danger)';
+        const crowdLabel=crowdNow<40?'Low crowd':crowdNow<70?'Moderate':'Busy now';
+        const popupHTML=`
+          <div style="min-width:210px;max-width:250px">
+            <div class="popup-header">
+              <div class="popup-emoji" style="background:${p.cfg.color}22;border:1px solid ${p.cfg.color}44">${p.cfg.emoji}</div>
+              <div>
+                <div class="popup-title">${p.name}</div>
+                <div class="popup-type">${p.cfg.label}</div>
+              </div>
+            </div>
+            <div class="popup-detail">
+              <div class="detail-row">📏 ${distStr}</div>
+              ${addr}${phone}${website}${stars}
+              ${openBadge?'<div style="margin-top:4px">'+openBadge+'</div>':''}
+              <div class="popup-crowd">
+                <div class="crowd-dot" style="background:${crowdColor}"></div>
+                <span style="font-size:11px;color:var(--muted)">${crowdLabel} · ${crowdNow}% capacity</span>
+              </div>
+            </div>
+            <div class="popup-actions">
+              <button class="popup-btn popup-btn-primary" onclick="flyToPlace(${p.lat},${p.lng})">
+                <i class="fa fa-location-dot"></i> Go Here
+              </button>
+              <button class="popup-btn popup-btn-secondary" onclick="addToFavoritesFromPopup('${p.name.replace(/'/g,"\\'")}','${p.cfg.emoji}')">
+                <i class="fa fa-heart"></i> Save
+              </button>
+            </div>
+          </div>`;
+
+        const marker=L.marker([p.lat,p.lng],{icon:p.cfg.icon}).bindPopup(popupHTML,{maxWidth:270});
+        state.clusterGroup.addLayer(marker);
+      } catch(err){}
+    });
+
+    populateNearbyList(places);
+  } catch(e) { console.warn('Nearby fetch error:',e); }
+}
+
+function populateNearbyList(places) {
+  const listEl=document.getElementById('places-list');
+  const cardEl=document.getElementById('nearby-card');
+  if(!places?.length){cardEl.style.display='none';return;}
+  let html='';
+  places.slice(0,20).forEach(p=>{
+    const distStr=p.dist<1000?`${Math.round(p.dist)}m`:`${(p.dist/1000).toFixed(1)}km`;
+    const isOpen=isLikelyOpen(p.tags);
+    const openBadge=p.tags.opening_hours?`<div class="place-badge">${isOpen?'Open':'Closed'}</div>`:'';
+    html+=`<div class="place-item" data-type="${p.type}" onclick="flyToPlace(${p.lat},${p.lng})"><div class="place-icon" style="background:${p.cfg.color}22;border:1px solid ${p.cfg.color}44">${p.cfg.emoji}</div><div class="place-info"><div class="place-name">${p.name}</div><div class="place-dist">${distStr} away</div></div>${openBadge}</div>`;
+  });
+  listEl.innerHTML=html;
+  cardEl.style.display='block';
+  setupPlaceFiltering();
+}
+
+function setupPlaceFiltering() {
+  const tags=document.querySelectorAll('.place-tag');
+  const items=document.querySelectorAll('.place-item');
+  tags.forEach(tag=>{
+    tag.addEventListener('click',()=>{
+      tags.forEach(t=>t.classList.remove('active')); tag.classList.add('active');
+      const f=tag.dataset.type;
+      items.forEach(item=>{ item.style.display=f==='all'||item.dataset.type===f?'flex':'none'; });
+    });
+  });
+}
+
+function isLikelyOpen(tags) {
+  if (!tags.opening_hours) return true;
+  const h=new Date().getHours(); return h>=8&&h<=21;
+}
+function detectType(tags) {
+  if(!tags) return 'restaurant';
+  if(tags.amenity==='restaurant'||tags.amenity==='fast_food') return 'restaurant';
+  if(tags.amenity==='hospital'||tags.amenity==='clinic'||tags.amenity==='pharmacy') return 'hospital';
+  if(tags.amenity==='fuel') return 'fuel';
+  if(tags.tourism==='hotel'||tags.tourism==='guest_house') return 'hotel';
+  if(tags.amenity==='cafe') return 'cafe';
+  if(tags.leisure==='park') return 'park';
+  if(tags.amenity==='bank'||tags.amenity==='atm') return 'bank';
+  if(tags.amenity==='police') return 'police';
+  return 'restaurant';
+}
+
+function flyToPlace(lat,lng){ map.flyTo([lat,lng],17,{duration:1}); }
+function addToFavoritesFromPopup(name,emoji='📍') {
+  userProfile.favorites=userProfile.favorites||[];
+  if(!userProfile.favorites.find(f=>f.name===name)) {
+    userProfile.favorites.push({name,added:new Date().toISOString(),emoji});
+    saveProfile(); toast(`❤️ "${name}" saved to favorites!`);
+  } else toast('Already in favorites!');
+}
+
+// ═══════════════════════════════════════════════
+//  HAVERSINE
+// ═══════════════════════════════════════════════
+function haversine(lat1,lon1,lat2,lon2) {
+  const R=6371000,dLat=(lat2-lat1)*Math.PI/180,dLon=(lon2-lon1)*Math.PI/180;
+  const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+// ═══════════════════════════════════════════════
+//  VOICE INPUT (TOPBAR)
+// ═══════════════════════════════════════════════
+let recognition=null;
+const voiceBtn=document.getElementById('voice-btn');
+const voiceWaves=document.getElementById('voice-waves');
+if('webkitSpeechRecognition'in window||'SpeechRecognition'in window) {
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  recognition=new SR(); recognition.continuous=false; recognition.interimResults=false; recognition.lang='en-IN';
+  recognition.onresult=e=>{
+    const t=e.results[0][0].transcript;
+    const match=t.match(/from (.+?) to (.+)/i);
+    if(match){document.getElementById('input-from').value=match[1];document.getElementById('input-to').value=match[2];toast(`🎤 "${t}"`);handleFromSearch(match[1]);handleToSearch(match[2]);}
+    else{ if(!state.fromLatLng){document.getElementById('input-from').value=t;handleFromSearch(t);}else{document.getElementById('input-to').value=t;handleToSearch(t);} toast(`🎤 "${t}"`); }
+    stopVoice();
+  };
+  recognition.onerror=()=>{stopVoice();toast('🎤 Voice error.');};
+  recognition.onend=()=>stopVoice();
+}
+voiceBtn.addEventListener('click',()=>{
+  if(!recognition){toast('🎤 Not supported.');return;}
+  if(state.voiceActive){stopVoice();return;}
+  recognition.start();state.voiceActive=true;
+  voiceBtn.classList.add('listening');voiceWaves.classList.add('active');
+  toast('🎤 Listening... Say "from X to Y"');
+});
+function stopVoice(){state.voiceActive=false;voiceBtn.classList.remove('listening');voiceWaves.classList.remove('active');try{recognition?.stop();}catch(e){}}
+
+async function handleFromSearch(q){if(!q?.trim()){toast('⚠️ Enter location.');return;}const r=await geocode(q);if(r[0])placeFrom(parseFloat(r[0].lat),parseFloat(r[0].lon),q);else toast(`⚠️ "${q}" not found.`);}
+async function handleToSearch(q){if(!q?.trim()){toast('⚠️ Enter destination.');return;}const r=await geocode(q);if(r[0]){const n=r[0].display_name?.split(',').slice(0,3).join(', ')||q;placeTo(parseFloat(r[0].lat),parseFloat(r[0].lon),n);if(state.fromLatLng)calcRoute();}else toast(`⚠️ "${q}" not found.`);}
+
+// ═══════════════════════════════════════════════
+//  VEHICLE BUTTONS
+// ═══════════════════════════════════════════════
+document.querySelectorAll('.vehicle-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.vehicle-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    state.vehicle.speed=parseInt(btn.dataset.speed);
+    state.vehicle.profile=btn.dataset.profile;
+    state.vehicle.name=btn.textContent.trim();
+    if(state.fromLatLng&&state.toLatLng) calcRoute();
+    toast(`Mode: ${btn.textContent.trim()}`);
+  });
+});
+
+// ═══════════════════════════════════════════════
+//  ROUTE BUTTON
+// ═══════════════════════════════════════════════
+document.getElementById('route-btn').addEventListener('click',async()=>{
+  const fromVal=document.getElementById('input-from').value.trim();
+  const toVal=document.getElementById('input-to').value.trim();
+  if(!fromVal){toast('⚠️ Enter start location.');return;}
+  if(!toVal){toast('⚠️ Enter destination.');return;}
+  showLoader(true);
+  try {
+    if(fromVal&&!state.fromLatLng){const r=await geocode(fromVal);if(r[0])placeFrom(parseFloat(r[0].lat),parseFloat(r[0].lon),fromVal);else{toast('⚠️ Start not found.');showLoader(false);return;}}
+    if(toVal&&!state.toLatLng){const r=await geocode(toVal);if(r[0])placeTo(parseFloat(r[0].lat),parseFloat(r[0].lon),r[0].display_name?.split(',').slice(0,3).join(', ')||toVal);else{toast('⚠️ Destination not found.');showLoader(false);return;}}
+    if(state.fromLatLng&&state.toLatLng) await calcRoute();
+  } catch(e){toast('❌ Error. Check connection.');}finally{showLoader(false);}
+});
+
+// ═══════════════════════════════════════════════
+//  LOCATE ME
+// ═══════════════════════════════════════════════
+async function locateMe(){
+  if(!navigator.geolocation){toast('⚠️ Geolocation not available.');return;}
+  setStatus('Getting your location...',true);
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    const {latitude:lat,longitude:lng}=pos.coords;
+    state.userLat=lat;state.userLng=lng;
+    map.setView([lat,lng],15);
+    const name=await reverseGeocode(lat,lng);
+    placeFrom(lat,lng,name);
+    setStatus('Location found!',true); toast('📍 Location found!');
+  },()=>{toast('⚠️ Could not get location.');setStatus('Location failed.',false);});
+  navigator.geolocation.watchPosition(pos=>{
+    state.userLat=pos.coords.latitude;state.userLng=pos.coords.longitude;
+    if(state.liveMarker) state.liveMarker.setLatLng([state.userLat,state.userLng]);
+    else state.liveMarker=L.marker([state.userLat,state.userLng]).addTo(map).bindPopup('📍 Live Location');
+  });
+}
+document.getElementById('locate-btn').addEventListener('click',locateMe);
+document.getElementById('ctrl-locate').addEventListener('click',locateMe);
+
+// ═══════════════════════════════════════════════
+//  CLEAR
+// ═══════════════════════════════════════════════
+document.getElementById('clear-btn').addEventListener('click',()=>{
+  state.fromLatLng=null;state.toLatLng=null;state.fromName='';state.toName='';
+  document.getElementById('input-from').value='';document.getElementById('input-to').value='';
+  if(state.markerFrom){map.removeLayer(state.markerFrom);state.markerFrom=null;}
+  if(state.markerTo){map.removeLayer(state.markerTo);state.markerTo=null;}
+  if(state.routeLayer){map.removeLayer(state.routeLayer);state.routeLayer=null;}
+  if(state.clusterGroup){map.removeLayer(state.clusterGroup);state.clusterGroup=null;}
+  // Clear route legend icons too
+  if(state.routeLegendGroup){map.removeLayer(state.routeLegendGroup);state.routeLegendGroup=null;}
+  document.getElementById('route-summary').style.display='none';
+  document.getElementById('crowd-dashboard').style.display='none';
+  document.getElementById('vehicle-suggestion-overlay').classList.remove('show');
+  if(crowdInterval) clearInterval(crowdInterval);
+  state.allNearby=[];
+  setStatus('Click on map or search to begin',false);
+  toast('🗑 Cleared.');
+});
+
+// ═══════════════════════════════════════════════
+//  MAP CONTROLS
+// ═══════════════════════════════════════════════
+document.getElementById('ctrl-zoom-in').addEventListener('click',()=>map.zoomIn());
+document.getElementById('ctrl-zoom-out').addEventListener('click',()=>map.zoomOut());
+document.getElementById('ctrl-fit').addEventListener('click',()=>{
+  if(state.routeLayer) map.fitBounds(state.routeLayer.getBounds(),{padding:[60,60]});
+  else if(state.fromLatLng) map.setView(state.fromLatLng,15);
+});
+document.getElementById('ctrl-satellite').addEventListener('click',()=>{
+  if(state.isSatellite){map.removeLayer(satTile);osmTile.addTo(map);}
+  else{map.removeLayer(osmTile);satTile.addTo(map);}
+  state.isSatellite=!state.isSatellite;
+  toast(state.isSatellite?'🛰 Satellite view':'🗺 Map view');
+});
+
+// SIDEBAR TOGGLE
+document.getElementById('sidebar-toggle').addEventListener('click',()=>{
+  document.getElementById('sidebar').classList.toggle('collapsed');
+  setTimeout(()=>map.invalidateSize(),310);
+});
+
+// ═══════════════════════════════════════════════
+//  360° VIEW
+// ═══════════════════════════════════════════════
+document.getElementById('btn-360').addEventListener('click',()=>{
+  const [lat,lng]=state.toLatLng||state.fromLatLng||[state.userLat,state.userLng];
+  document.getElementById('modal-iframe').src=`https://www.google.com/maps/embed/v1/streetview?key=AIzaSyD-9tSrke72PouQMnMX-a7eZSW0jkFMBWY&location=${lat},${lng}&heading=210&pitch=10&fov=90`;
+  document.getElementById('modal-360').classList.add('open');
+});
+document.getElementById('close-360').addEventListener('click',()=>{document.getElementById('modal-360').classList.remove('open');document.getElementById('modal-iframe').src='';});
+document.getElementById('modal-360').addEventListener('click',e=>{if(e.target===document.getElementById('modal-360')){document.getElementById('modal-360').classList.remove('open');document.getElementById('modal-iframe').src='';}});
+
+// ═══════════════════════════════════════════════
+//  PROFILE MODAL
+// ═══════════════════════════════════════════════
+document.getElementById('profile-icon').addEventListener('click',()=>{renderProfileModal();document.getElementById('profile-modal').classList.add('open');});
+document.getElementById('close-profile').addEventListener('click',()=>document.getElementById('profile-modal').classList.remove('open'));
+document.getElementById('profile-modal').addEventListener('click',e=>{if(e.target===document.getElementById('profile-modal'))document.getElementById('profile-modal').classList.remove('open');});
+
+document.querySelectorAll('.profile-tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.profile-tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(`tab-${tab.dataset.tab}`).classList.add('active');
+    if(tab.dataset.tab==='bucket') renderBucketList();
+    if(tab.dataset.tab==='favorites') renderFavorites();
+  });
+});
+
+function renderProfileModal() {
+  document.getElementById('profile-name').value=userProfile.name||'Traveler';
+  document.getElementById('stat-routes').textContent=userProfile.routeCount||0;
+  document.getElementById('stat-bucket').textContent=(userProfile.bucketList||[]).length;
+  document.getElementById('stat-favs').textContent=(userProfile.favorites||[]).length;
+  renderRecentRoutes(); renderBucketList(); renderFavorites();
+  document.getElementById('notes-textarea').value=userProfile.notes||'';
+}
+
+document.getElementById('profile-name').addEventListener('change',e=>{userProfile.name=e.target.value;saveProfile();});
+
+function renderRecentRoutes() {
+  const el=document.getElementById('recent-routes-list');
+  const routes=userProfile.recentRoutes||[];
+  if(!routes.length){el.innerHTML='<div class="empty-state"><div class="empty-icon">🗺️</div><p>No routes yet. Start navigating!</p></div>';return;}
+  el.innerHTML=routes.map(r=>`<div class="recent-route-item"><div style="font-size:20px">🗺️</div><div class="route-from-to"><div class="from">From: ${r.from}</div><div class="to">To: ${r.to}</div></div><div><div class="route-meta">${r.dist}</div><div class="route-meta">${r.time}</div><div style="font-size:9px;color:var(--muted)">${r.date}</div></div></div>`).join('');
+}
+
+// ── BUCKET LIST ──
+let newItemPriority='med';
+function selectPriority(p) {
+  newItemPriority=p;
+  ['high','med','low'].forEach(x=>{
+    const btn=document.getElementById(`pri-${x}-btn`);
+    btn.style.border=x===p?'2px solid white':'1px solid transparent';
+  });
+}
+selectPriority('med');
+
+const DEST_EMOJIS = { high:'🔥', med:'⭐', low:'🌿' };
+
+function renderBucketList() {
+  const list=userProfile.bucketList||[];
+  const total=list.length, done=list.filter(i=>i.checked).length;
+  document.getElementById('bucket-progress-txt').textContent=`${done} / ${total} completed`;
+  document.getElementById('bucket-progress-fill').style.width=total?`${(done/total)*100}%`:'0%';
+
+  ['high','med','low'].forEach(pri=>{
+    const el=document.getElementById(`bucket-${pri}`);
+    const items=list.filter(i=>(i.priority||'med')===pri);
+    if(!items.length){el.innerHTML=`<div style="font-size:11px;color:var(--muted);padding:4px 8px">— None yet</div>`;return;}
+    el.innerHTML=items.map((item)=>{
+      const globalIdx=list.indexOf(item);
+      return `<div class="bucket-item ${item.checked?'done':''}">
+        <input type="checkbox" ${item.checked?'checked':''} onchange="toggleBucketItem(${globalIdx})">
+        <span class="bucket-emoji">${DEST_EMOJIS[pri]||'📍'}</span>
+        <span class="bucket-text ${item.checked?'line-through':''}">${item.text}</span>
+        <button class="delete-btn" onclick="deleteBucketItem(${globalIdx})"><i class="fa fa-trash"></i></button>
+      </div>`;
+    }).join('');
+  });
+  document.getElementById('stat-bucket').textContent=list.length;
+}
+
+function renderFavorites() {
+  const container=document.getElementById('favorites-list');
+  const list=userProfile.favorites||[];
+  if(!list.length){container.innerHTML='<div class="empty-state"><div class="empty-icon">❤️</div><p>Save your favorite places here!</p></div>';return;}
+  container.innerHTML=list.map((fav,i)=>`<div class="favorite-item"><span class="fav-icon">${fav.emoji||'📍'}</span><div class="fav-info"><div class="fav-name">${fav.name}</div><div class="fav-date">${fav.added?new Date(fav.added).toLocaleDateString():''}</div></div><button class="delete-btn" onclick="deleteFavorite(${i})"><i class="fa fa-trash"></i></button></div>`).join('');
+}
+
+function toggleBucketItem(i){userProfile.bucketList[i].checked=!userProfile.bucketList[i].checked;saveProfile();renderBucketList();}
+function deleteBucketItem(i){userProfile.bucketList.splice(i,1);saveProfile();renderBucketList();}
+function deleteFavorite(i){userProfile.favorites.splice(i,1);saveProfile();renderFavorites();document.getElementById('stat-favs').textContent=userProfile.favorites.length;}
+
+document.getElementById('add-bucket-item').addEventListener('click',()=>{
+  const inp=document.getElementById('new-bucket-item');
+  const text=inp.value.trim();
+  if(!text){inp.focus();return;}
+  userProfile.bucketList=userProfile.bucketList||[];
+  userProfile.bucketList.push({text,checked:false,priority:newItemPriority,added:new Date().toISOString()});
+  saveProfile();inp.value='';renderBucketList();
+  toast('✅ Added to bucket list!');
+});
+document.getElementById('new-bucket-item').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('add-bucket-item').click();});
+
+document.getElementById('add-favorite').addEventListener('click',()=>{
+  const inp=document.getElementById('new-favorite');
+  const name=inp.value.trim();
+  if(!name){inp.focus();return;}
+  userProfile.favorites=userProfile.favorites||[];
+  userProfile.favorites.push({name,added:new Date().toISOString(),emoji:'📍'});
+  saveProfile();inp.value='';renderFavorites();
+  document.getElementById('stat-favs').textContent=userProfile.favorites.length;
+  toast('❤️ Added to favorites!');
+});
+document.getElementById('new-favorite').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('add-favorite').click();});
+
+document.getElementById('save-notes').addEventListener('click',()=>{
+  userProfile.notes=document.getElementById('notes-textarea').value;
+  saveProfile();
+  const msg=document.getElementById('notes-saved-msg');
+  msg.style.display='block'; setTimeout(()=>msg.style.display='none',2000);
+});
+
+// ═══════════════════════════════════════════════
+//  CHATBOT — ENHANCED WITH QUESTION FLOW & VEHICLE CARD
+// ═══════════════════════════════════════════════
+const chatBox=document.getElementById('chatbox');
+const chatLog=document.getElementById('chatlog');
+let chatRecognition=null;
+
+document.getElementById('bot-btn').addEventListener('click',()=>{
+  chatBox.classList.toggle('open');
+  if(chatBox.classList.contains('open')&&chatLog.children.length===0) {
+    addChatMsg('bot',`Hi! I'm RouteBot 🎈\n\nI can help you with:\n🗺 Navigation & routes\n🚗 Best vehicle suggestions\n👥 Live crowd predictions\n📋 Bucket list management\n🌍 Any language — text or voice!\n\nTry tapping a quick question above, or just ask me anything!`);
+    setTimeout(()=>askContextualQuestion(),800);
+  }
+});
+document.getElementById('chat-close').addEventListener('click',()=>chatBox.classList.remove('open'));
+
+document.querySelectorAll('.qf-chip').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const q=btn.dataset.q;
+    document.getElementById('chatinput').value=q;
+    handleChatSend();
+  });
+});
+
+document.getElementById('chatinput').addEventListener('keydown',e=>{if(e.key==='Enter')handleChatSend();});
+document.getElementById('chat-send-btn').addEventListener('click',handleChatSend);
+
+function askContextualQuestion() {
+  if(state.fromLatLng && state.toLatLng) {
+    addChatMsg('bot','I see you have an active route! Want me to suggest the best vehicle for this journey? 🚗');
+  } else {
+    addChatMsg('bot','Where are you headed today? Tell me your destination and I\'ll suggest the best way to get there! 📍');
+  }
+}
+
+function handleChatSend() {
+  const inp=document.getElementById('chatinput');
+  const val=inp.value.trim();
+  if(!val) return;
+  addChatMsg('user',val);
+  inp.value='';
+  const typingId=showTyping();
+  setTimeout(()=>{
+    removeTyping(typingId);
+    const reply=processChatCommand(val);
+    if(typeof reply==='object'&&reply.vehicleCard) {
+      addChatMsgWithCard('bot',reply.text,reply.vehicle);
+    } else {
+      addChatMsg('bot',reply);
+    }
+  },600+Math.random()*400);
+}
+
+function addChatMsg(who,text) {
+  const div=document.createElement('div');
+  div.className=`chat-msg ${who}`;
+  const avatar=who==='bot'?`<div class="chat-avatar bot-av">🎈</div>`:`<div class="chat-avatar user-av">👤</div>`;
+  div.innerHTML=`${avatar}<div class="chat-bubble ${who}">${text.replace(/\n/g,'<br>')}</div>`;
+  chatLog.appendChild(div);
+  chatLog.scrollTop=chatLog.scrollHeight;
+}
+
+function addChatMsgWithCard(who,text,vehicle) {
+  const div=document.createElement('div');
+  div.className=`chat-msg ${who}`;
+  const avatar=`<div class="chat-avatar bot-av">🎈</div>`;
+  const speedColor=vehicle.dist<2?'var(--accent3)':vehicle.dist<15?'var(--warn)':'var(--danger)';
+  div.innerHTML=`${avatar}<div>
+    <div class="chat-bubble bot" style="border-bottom-left-radius:4px">${text.replace(/\n/g,'<br>')}</div>
+    <div class="chat-vehicle-card">
+      <div class="cvc-icon">${vehicle.icon}</div>
+      <div class="cvc-info">
+        <div class="cvc-name">${vehicle.name}</div>
+        <div class="cvc-desc">${vehicle.reason}</div>
+      </div>
+      <div class="cvc-badge" style="background:${speedColor}22;color:${speedColor};border:1px solid ${speedColor}44">${vehicle.tag}</div>
+    </div>
+  </div>`;
+  chatLog.appendChild(div);
+  chatLog.scrollTop=chatLog.scrollHeight;
+}
+
+let typingCounter=0;
+function showTyping(){
+  const id='typing-'+typingCounter++;
+  const div=document.createElement('div');
+  div.className='chat-msg'; div.id=id;
+  div.innerHTML=`<div class="chat-avatar bot-av">🎈</div><div class="chat-bubble bot"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>`;
+  chatLog.appendChild(div); chatLog.scrollTop=chatLog.scrollHeight;
+  return id;
+}
+function removeTyping(id){const el=document.getElementById(id);if(el)el.remove();}
+
+// ── CHAT VOICE ──
+document.getElementById('chat-voice-btn').addEventListener('click',()=>{
+  if(!('webkitSpeechRecognition'in window||'SpeechRecognition'in window)){toast('🎤 Voice not supported.');return;}
+  if(state.chatVoiceActive){
+    state.chatVoiceActive=false;
+    document.getElementById('chat-voice-btn').classList.remove('active');
+    document.getElementById('chat-listening').classList.remove('show');
+    try{chatRecognition?.stop();}catch(e){}
+    return;
+  }
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  chatRecognition=new SR();
+  chatRecognition.lang=document.getElementById('chat-lang').value;
+  chatRecognition.continuous=false; chatRecognition.interimResults=false;
+  chatRecognition.onresult=e=>{
+    const t=e.results[0][0].transcript;
+    document.getElementById('chatinput').value=t;
+    state.chatVoiceActive=false;
+    document.getElementById('chat-voice-btn').classList.remove('active');
+    document.getElementById('chat-listening').classList.remove('show');
+    handleChatSend();
+  };
+  chatRecognition.onerror=chatRecognition.onend=()=>{
+    state.chatVoiceActive=false;
+    document.getElementById('chat-voice-btn').classList.remove('active');
+    document.getElementById('chat-listening').classList.remove('show');
+  };
+  chatRecognition.start();
+  state.chatVoiceActive=true;
+  document.getElementById('chat-voice-btn').classList.add('active');
+  document.getElementById('chat-listening').classList.add('show');
+});
+
+// ── COMMAND PROCESSOR ──
+function getVehicleForDist(distKm) {
+  if(distKm<1.5)       return {icon:'🚶',name:'Walking',    reason:`Just ${distKm.toFixed(1)}km — enjoy the walk!`,tag:'Eco',dist:distKm};
+  if(distKm<5)         return {icon:'🚴',name:'Bicycle',    reason:`${distKm.toFixed(1)}km — ideal cycling distance`,tag:'Healthy',dist:distKm};
+  if(distKm<15)        return {icon:'🛵',name:'Motorbike',  reason:`${distKm.toFixed(1)}km — beats traffic on two wheels`,tag:'Fast',dist:distKm};
+  if(distKm<50)        return {icon:'🚗',name:'Car',        reason:`${distKm.toFixed(1)}km — comfortable & practical`,tag:'Comfortable',dist:distKm};
+  if(distKm<200)       return {icon:'🚌',name:'Bus / Train',reason:`${distKm.toFixed(1)}km — public transit saves money`,tag:'Economic',dist:distKm};
+  return                      {icon:'✈️',name:'Flight',      reason:`${distKm.toFixed(0)}km — fly and save time`,tag:'Recommended',dist:distKm};
+}
+
+function processChatCommand(msg) {
+  const lower=msg.toLowerCase();
+
+  if(/\b(hi|hey|hello|namaste|hola|bonjour|नमस्ते|வணக்கம்|ಹಲೋ)\b/.test(lower))
+    return `Hello! 👋 Great to see you!\n\nI speak 13+ languages — just type or use the 🎤 mic in your preferred language.\n\nWhat can I help you with today?`;
+
+  if(lower.match(/vehicle|transport|best way|which mode|how to go|kaise/)) {
+    if(state.fromLatLng&&state.toLatLng) {
+      const d=haversine(...state.fromLatLng,...state.toLatLng)/1000;
+      const v=getVehicleForDist(d);
+      return { vehicleCard:true, text:`Based on your ${d.toFixed(1)}km route, here's my recommendation:`, vehicle:v };
+    }
+    return { vehicleCard:true, text:`Here's a general vehicle guide for Indian roads:`, vehicle:{icon:'🚗',name:'Car',reason:'Best all-around for city trips 5-50km',tag:'Popular',dist:20} };
+  }
+
+  if(lower.match(/crowd|traffic|congestion|busy|jam|bheed|crowd level/)) {
+    const lvl=getCurrentCrowdLevel();
+    const h=new Date().getHours();
+    const status=lvl<40?'🟢 Low':lvl<70?'🟡 Moderate':'🔴 High';
+    return `Current crowd level: **${lvl}%** ${status}\n\n${h>=7&&h<=9?'⚠️ Morning rush hour! Leave after 10AM for a smoother ride.':h>=17&&h<=19?'⚠️ Evening peak traffic. Leave before 5PM or after 8PM.':lvl>70?'🔴 Heavy congestion now. Consider alternative routes or wait.':'✅ Roads are relatively clear right now!'}\n\n📊 Check the Crowd Intelligence panel in the sidebar for hourly predictions!`;
+  }
+
+  if(lower.match(/show.*bucket|my bucket|bucket list/)) {
+    const list=userProfile.bucketList||[];
+    if(!list.length) return `📋 Your bucket list is empty!\n\nTry: "Add Goa to bucket list" or tap the profile icon 👤 to manage it.`;
+    const items=list.map((item)=>`${item.checked?'✅':'○'} ${item.text}`).join('\n');
+    return `📋 Your Bucket List (${list.length} items):\n\n${items}\n\nOpen Profile → Bucket List to manage them!`;
+  }
+
+  if(lower.match(/add.*bucket|add.*to list|bucket.*add/)) {
+    const place=msg.replace(/add(ing)? to bucket list|add(ing)?|bucket list|to list/gi,'').trim();
+    if(place&&place.length>1) {
+      userProfile.bucketList=userProfile.bucketList||[];
+      userProfile.bucketList.push({text:place,checked:false,priority:'med',added:new Date().toISOString()});
+      saveProfile();
+      return `✅ Added "${place}" to your bucket list!\n\n${userProfile.bucketList.length} destinations saved. Open Profile → Bucket List to manage priorities 🎯`;
+    }
+    return `What destination would you like to add?\nTry: "Add Ooty to bucket list"`;
+  }
+
+  if(lower.match(/show.*favorite|my favorite|saved places/)) {
+    const favs=userProfile.favorites||[];
+    if(!favs.length) return `❤️ No favorites saved yet.\n\nTip: Click any map icon on your route and hit "Save" ❤️`;
+    return `❤️ Your Favorites:\n\n${favs.map(f=>`${f.emoji} ${f.name}`).join('\n')}\n\nOpen Profile → Favorites to manage!`;
+  }
+
+  const navMatch=msg.match(/navigate to (.+)|go to (.+)|route to (.+)|take me to (.+)/i);
+  if(navMatch) {
+    const dest=(navMatch[1]||navMatch[2]||navMatch[3]||navMatch[4]).trim();
+    document.getElementById('input-to').value=dest;
+    handleToSearch(dest);
+    return `🗺 Setting destination to "${dest}"...\n\nCheck the map! I'll calculate the best route for you.`;
+  }
+
+  if(lower.match(/food|eat|restaurant|hungry|dining|where.*eat/))
+    return `🍽 Restaurants near your route are marked on the map!\n\nLook for the 🍽 icons — click any one to see:\n• Distance\n• Contact & hours\n• Current crowd level\n• Quick directions\n\nUse the "Food" filter in the sidebar too!`;
+
+  if(lower.match(/hotel|stay|accommodation|where.*sleep/))
+    return `🏨 Hotels are marked with 🏨 icons on the map!\n\nClick any icon for:\n• Distance from you\n• Contact info\n• Save to favorites\n\nFilter by "Stay" in the sidebar Nearby Places section!`;
+
+  if(lower.match(/fuel|petrol|gas station|pump|refuel/))
+    return `⛽ Fuel stations are shown with ⛽ icons along your route!\n\nClick any icon to see distance and details. Plan your fuel stops before highways!`;
+
+  if(lower.match(/best time|when.*travel|good time|when.*go/)) {
+    return `⏰ Best times to travel today:\n\n🌅 Early morning (6-8AM) — Low traffic\n🌞 Mid-day (10AM-3PM) — Moderate\n🌆 Evening rush (5-8PM) — 🔴 Avoid!\n🌙 Night (9PM+) — Clear roads\n\n📊 Check the Crowd Intelligence dashboard in the sidebar for hourly predictions!`;
+  }
+
+  if(lower.match(/tip|advice|suggest|recommend|help.*plan/))
+    return `💡 Smart Travel Tips:\n\n🕐 Travel off-peak (10AM–4PM)\n🔋 Carry a power bank\n💧 Stay hydrated on long trips\n⛽ Refuel before highways\n📍 Share your route with family\n🗺 Check crowd levels before leaving\n📞 Save emergency contacts\n🧥 Keep a light jacket for AC stops`;
+
+  if(lower.match(/my route|current route|where am i going/)) {
+    if(state.fromLatLng&&state.toLatLng)
+      return `🗺 Active Route:\n📍 From: ${state.fromName.split(',')[0]}\n🏁 To: ${state.toName.split(',')[0]}\n\nCheck the sidebar for the crowd predictions!`;
+    return `No active route set. Use the search bars at the top to set a start and destination!`;
+  }
+
+  if(lower.match(/note|remind|remember/)) {
+    const note=msg.replace(/add note|note:|remember|remind me|:/gi,'').trim();
+    if(note&&note.length>2) {
+      userProfile.notes=(userProfile.notes||'')+'\n• '+note;
+      saveProfile();
+      return `📝 Note saved: "${note}"\n\nSee all your notes in Profile → Notes tab!`;
+    }
+  }
+
+  if(lower.match(/help|what can you|commands/))
+    return `Here's what I can do:\n\n🗺 "Navigate to [place]"\n🚗 "What's the best vehicle?"\n👥 "Current crowd level?"\n📋 "Add [place] to bucket list"\n📋 "Show my bucket list"\n❤️ "Show my favorites"\n⏰ "Best time to travel?"\n📝 "Note: [reminder]"\n🍽 "Nearby restaurants?"\n💡 "Travel tips"\n\n🌍 Ask in any language — I'll understand!`;
+
+  const fallbacks=[
+    `I didn't quite catch that! Try asking:\n• "Best vehicle for my route?"\n• "What's the crowd like now?"\n• "Navigate to [destination]"\n• "Help" for all commands 😊`,
+    `Hmm, I'm not sure about that. Could you rephrase?\n\nOr try one of the quick questions above — I can help with routes, vehicles, bucket lists and more! 🎈`,
+    `Let me know what you need:\n🗺 Route planning\n🚗 Vehicle suggestions\n👥 Crowd levels\n📋 Bucket list\n\nJust ask! 😊`,
+  ];
+  return fallbacks[Math.floor(Math.random()*fallbacks.length)];
+}
+
+// ═══════════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════════
+function setStatus(msg,active=false){
+  document.getElementById('status-text').textContent=msg;
+  document.getElementById('status-bar').classList.toggle('active',active);
+}
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),3000);
+}
+function showLoader(show){document.getElementById('loader').style.display=show?'flex':'none';}
+
+// ═══════════════════════════════════════════════
+//  KEYBOARD SHORTCUTS
+// ═══════════════════════════════════════════════
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&['input-from','input-to'].includes(document.activeElement.id))
+    document.getElementById('route-btn').click();
+  if(e.key==='Escape'){
+    document.getElementById('modal-360').classList.remove('open');
+    document.getElementById('ac-from').classList.remove('open');
+    document.getElementById('ac-to').classList.remove('open');
+    document.getElementById('profile-modal').classList.remove('open');
+    chatBox.classList.remove('open');
+  }
+});
+
+// ═══════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════
+(async()=>{
+  if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(pos=>{
+      state.userLat=pos.coords.latitude; state.userLng=pos.coords.longitude;
+      map.setView([state.userLat,state.userLng],14);
+      L.circleMarker([state.userLat,state.userLng],{radius:10,color:'#00d4ff',fillColor:'#00d4ff',fillOpacity:0.25,weight:2}).addTo(map).bindTooltip('You are here',{permanent:false});
+    },()=>{});
+  }
+})();
+
+document.addEventListener('DOMContentLoaded',()=>{
+  const attr=document.querySelector('.leaflet-control-attribution');
+  if(attr) attr.style.cssText='background:rgba(10,14,26,0.7);color:#64748b;font-size:10px;border-radius:4px';
+});
+</script>
+</body>
+</html>
